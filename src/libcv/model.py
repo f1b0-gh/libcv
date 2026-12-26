@@ -1,0 +1,55 @@
+"""CV data independent of filenames, language and output format."""
+
+import re
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One role, qualification or project. The body is Markdown."""
+
+    title: str
+    organization: str = ""
+    dates: str = ""
+    details: tuple[str, ...] = ()
+    body: str = ""
+
+    @property
+    def is_topic(self) -> bool:
+        """A simple subheading needs no space for dates or badges."""
+        return not (self.organization or self.dates or self.details)
+
+
+@dataclass(frozen=True)
+class Section:
+    """Introductory Markdown followed by zero or more entries."""
+
+    title: str
+    body: str = ""
+    entries: tuple[Entry, ...] = ()
+    page_break_before: bool = False
+
+
+@dataclass(frozen=True)
+class CV:
+    """A name, lines of inline Markdown and ordered sections."""
+
+    name: str
+    header: tuple[str, ...] = ()
+    sections: tuple[Section, ...] = ()
+
+
+@dataclass(frozen=True)
+class Theme:
+    """RGB colors for both renderers, without a leading hash."""
+
+    primary: str = "3D2B5C"
+    accent: str = "C99A2A"
+
+    def __post_init__(self) -> None:
+        for color in (self.primary, self.accent):
+            if not re.fullmatch(r"[a-fA-F0-9]{6}", color):
+                raise ValueError("Colors must contain six hexadecimal digits")
+
+
+DEFAULT_THEME = Theme()

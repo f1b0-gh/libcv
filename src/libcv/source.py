@@ -1,0 +1,283 @@
+"""Read a single CV document or the libcv subset of an OKF bundle."""
+
+import re
+from collections.abc import Iterator
+from dataclasses import replace
+from itertools import chain
+from pathlib import Path
+from typing import Literal
+from urllib.parse import unquote, urlsplit
+
+import yaml
+from markdown_it import MarkdownIt
+
+from .model import CV, Entry, Section
+
+_md = MarkdownIt("commonmark", {"html": False})
+_RESERVED = {"index.md", "log.md"}
+
+
+class _Loader(yaml.SafeLoader):
+    """Keep words like 'No' and ISO dates as text, as in YAML 1.2."""
+
+
+_Loader.yaml_implicit_resolvers = {
+    letter: [
+        (tag, pattern)
+        for tag, pattern in rules
+        if not tag.endswith((":bool", ":timestamp"))
+    ]
+    for letter, rules in yaml.SafeLoader.yaml_implicit_resolvers.items()
+}
+_Loader.add_implicit_resolver(
+    "tag:yaml.org,2002:bool",
+    re.compile(r"^(true|True|TRUE|false|False|FALSE)$"),
+    list("tTfF"),
+)
+
+
+def _document(text: str) -> tuple[dict[str, object], str]:
+    lines = text.splitlines()
+    if not lines or lines[0] != "---":
+        return {}, text
+    try:
+        end = lines.index("---", 1)
+    except ValueError as exc:
+        raise ValueError("Unclosed YAML frontmatter") from exc
+    try:
+        data = yaml.load("\n".join(lines[1:end]), Loader=_Loader)
+    except yaml.YAMLError as exc:
+        raise ValueError("Invalid YAML frontmatter") from exc
+    if isinstance(data, dict):
+        return data, "\n".join(lines[end + 1 :])
+    raise ValueError("Frontmatter must be a YAML mapping")
+
+
+def _field(meta: dict[str, object], key: str, default: str = "") -> str:
+    if key not in meta:
+        return default
+    value = meta[key]
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{key} must be a non-empty string")
+    return value.strip()
+
+
+def _parts(body: str) -> Iterator[tuple[str, str, str]]:
+    """Split at top-level headings only. Keep lists and quotations intact."""
+    lines = body.splitlines()
+    tokens = _md.parse(body)
+    tag = title = ""
+    start = 0
+    for i, token in enumerate(tokens):
+        if token.level or token.map is None:
+            continue
+        first, after = token.map
+        if token.type == "hr":
+            lines[first] = ""
+        if token.type != "heading_open" or token.tag not in ("h1", "h2", "h3"):
+            continue
+        yield tag, title, "\n".join(lines[start:first]).rstrip()
+        tag, title, start = token.tag, tokens[i + 1].content.strip(), after
+        if not title:
+            raise ValueError("Empty CV heading")
+    yield tag, title, "\n".join(lines[start:]).rstrip()
+
+
+def _entry(heading: str, text: str) -> Entry:
+    title, _, organization = heading.partition(" · ")
+    first, _, rest = text.partition("\n")
+    match = re.fullmatch(r"\*\*([^*]+)\*\*(?:\s*\|\s*(.+))?\s*", first)
+    if not match:
+        return Entry(title, organization, body=text.strip())
+    details = tuple(x.strip() for x in (match[2] or "").split("·") if x.strip())
+    return Entry(title, organization, match[1].strip(), details, rest.strip())
+
+
+def _sections(parts: Iterator[tuple[str, str, str]]) -> tuple[Section, ...]:
+    sections: list[Section] = []
+    for tag, title, text in parts:
+        if tag == "h2":
+            sections.append(Section(title, text.strip()))
+        elif tag == "h3":
+            if not sections:
+                raise ValueError("An entry needs a section heading")
+            current = sections[-1]
+            sections[-1] = replace(
+                current, entries=(*current.entries, _entry(title, text))
+            )
+        else:
+            raise ValueError("Expected one name at the start of the CV")
+    return tuple(sections)
+
+
+def _split(body: str, title: str) -> tuple[str, str, Iterator[tuple[str, str, str]]]:
+    """A leading H1 overrides the document title from frontmatter."""
+    parts = _parts(body)
+    _, _, intro = next(parts)
+    first = next(parts, None)
+    if first and first[0] == "h1":
+        if intro:
+            raise ValueError("Unexpected content before the first heading")
+        _, title, intro = first
+    elif first:
+        parts = chain([first], parts)
+    return title, intro, parts
+
+
+def _parse(body: str, name: str) -> CV:
+    name, intro, parts = _split(body, name)
+    if not name:
+        raise ValueError("Provide a # Name heading or a title in frontmatter")
+    header = tuple(line.strip() for line in intro.splitlines() if line.strip())
+    return CV(name, header, _sections(parts))
+
+
+def parse_markdown(text: str) -> CV:
+    """Parse UTF-8 Markdown content, with optional YAML frontmatter."""
+    meta, body = _document(text)
+    return _parse(body, _field(meta, "title"))
+
+
+def _index_paths(index: Path) -> Iterator[Path]:
+    _, listing = _document(index.read_text(encoding="utf-8"))
+    for token in _md.parse(listing):
+        for child in token.children or ():
+            if child.type != "link_open":
+                continue
+            try:
+                url = urlsplit(str(child.attrGet("href")))
+            except ValueError:
+                continue
+            path = unquote(url.path).lstrip("/")
+            if not url.scheme and not url.netloc and "\0" not in path:
+                yield index.parent / path
+
+
+def _unindexed(root: Path) -> Iterator[Path]:
+    for folder, directories, filenames in root.walk():
+        directories[:] = [d for d in directories if not d.startswith(".")]
+        yield from (folder / f for f in filenames if f.endswith(".md"))
+
+
+def _concepts(root: Path) -> Iterator[Path]:
+    index = root / "index.md"
+    if index.is_symlink():
+        raise ValueError("Expected a regular index.md")
+    paths = _index_paths(index) if index.is_file() else sorted(_unindexed(root))
+    seen = set()
+    for path in paths:
+        if path.suffix != ".md" or path.name in _RESERVED:
+            continue
+        relative = path.relative_to(root)
+        if any(part.startswith(".") for part in relative.parts):
+            continue
+        # Reject symlinks in any path component before opening a file.
+        if path in seen or any(
+            (root / p).is_symlink() for p in (*reversed(relative.parents), relative)
+        ):
+            continue
+        if path.is_file():
+            seen.add(path)
+            yield path
+
+
+def _section_document(
+    meta: dict[str, object], title: str, body: str
+) -> tuple[Section, ...]:
+    title, intro, parts = _split(body, title)
+    first, *others = _sections(chain([("h2", title, intro)], parts))
+    page_break = meta.get("x-cv-page-break-before", False)
+    if isinstance(page_break, bool):
+        return (replace(first, page_break_before=page_break), *others)
+    raise ValueError("x-cv-page-break-before must be a boolean")
+
+
+def _entry_document(meta: dict[str, object], title: str, body: str) -> Section:
+    group = _field(meta, "x-cv-section")
+    if not group:
+        raise ValueError("An Entry needs x-cv-section")
+    details = meta.get("x-cv-details", [])
+    if not isinstance(details, list) or not all(
+        isinstance(d, str) and d.strip() for d in details
+    ):
+        raise ValueError("x-cv-details must be a list of non-empty strings")
+    entry = Entry(
+        title,
+        _field(meta, "x-cv-organization"),
+        _field(meta, "x-cv-dates"),
+        tuple(details),
+        body.strip(),
+    )
+    return Section(group, entries=(entry,))
+
+
+def _grouped(sections: tuple[Section, ...]) -> tuple[Section, ...]:
+    """Combine content for each heading, preserving the first occurrence."""
+    groups: dict[str, Section] = {}
+    for section in sections:
+        previous = groups.get(section.title)
+        if previous is not None:
+            section = Section(
+                section.title,
+                "\n\n".join(filter(None, (previous.body, section.body))),
+                previous.entries + section.entries,
+                previous.page_break_before or section.page_break_before,
+            )
+        groups[section.title] = section
+    return tuple(groups.values())
+
+
+def _documents(root: Path) -> Iterator[tuple[Path, dict[str, object], str]]:
+    for path in _concepts(root):
+        try:
+            meta, body = _document(path.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            raise ValueError(f"{path.relative_to(root)}: {exc}") from exc
+        yield path.relative_to(root), meta, body
+
+
+def _assemble(documents: Iterator[tuple[Path, dict[str, object], str]]) -> CV:
+    cv = None
+    sections: list[Section] = []
+    for path, meta, body in documents:
+        try:
+            match meta.get("type"):
+                case "CV":
+                    if cv is not None:
+                        raise ValueError("Select exactly one CV document")
+                    cv = _parse(body, _field(meta, "title"))
+                case "Section":
+                    sections.extend(
+                        _section_document(meta, _field(meta, "title", path.stem), body)
+                    )
+                case "Entry":
+                    sections.append(
+                        _entry_document(meta, _field(meta, "title", path.stem), body)
+                    )
+        except ValueError as exc:
+            raise ValueError(f"{path}: {exc}") from exc
+    if cv is None:
+        raise ValueError("The bundle needs one document with type: CV")
+    return replace(cv, sections=_grouped((*cv.sections, *sections)))
+
+
+def load_cv(
+    source: str | Path, *, reader: Literal["python", "astrok"] = "python"
+) -> CV:
+    """Read a Markdown file, OKF bundle directory or root index.md."""
+    path = Path(source)
+    if reader not in ("python", "astrok"):
+        raise ValueError(f"Unknown CV reader: {reader}")
+    if not path.is_dir() and path.name == "index.md":
+        if not path.exists():
+            raise FileNotFoundError(path)
+        path = path.parent
+    if reader == "astrok":
+        from .astrok import documents
+
+        if not path.is_dir():
+            raise ValueError("Astrok expects an OKF directory or its index.md")
+        return _assemble(documents(path.resolve()))
+    if path.is_dir():
+        return _assemble(_documents(path.resolve()))
+    return parse_markdown(path.read_text(encoding="utf-8"))

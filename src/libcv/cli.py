@@ -1,0 +1,83 @@
+"""Command-line entry point for libcv."""
+
+import argparse
+import os
+import sys
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+from .model import Theme
+from .pdf import BuildError, render_pdf
+from .render import render_html, render_latex
+from .source import load_cv
+
+
+def _write(output: Path, data: bytes) -> None:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=output.parent, delete_on_close=False) as tmp:
+        tmp.write(data)
+        tmp.close()
+        os.replace(tmp.name, output)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Build a CV from Markdown or an OKF directory."
+    )
+    parser.add_argument("source", type=Path, help="Markdown file or OKF bundle")
+    parser.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        help="destination .tex, .html or .pdf (default: LaTeX on stdout)",
+    )
+    parser.add_argument("--photo", type=Path, help="JPEG or PNG portrait")
+    parser.add_argument(
+        "--reader",
+        choices=("python", "astrok"),
+        default="python",
+        help="OKF bundle reader (default: python)",
+    )
+    parser.add_argument(
+        "--engine",
+        choices=("pdflatex", "weasyprint"),
+        help="PDF engine (default: pdflatex)",
+    )
+    parser.add_argument(
+        "--primary", default=Theme.primary, help="primary RGB hex, e.g. 3D2B5C"
+    )
+    parser.add_argument(
+        "--accent", default=Theme.accent, help="accent RGB hex, e.g. C99A2A"
+    )
+    args = parser.parse_args(argv)
+    output = args.output
+    suffix = output.suffix.lower() if output else ".tex"
+    if suffix not in (".pdf", ".html", ".tex"):
+        parser.error("Use an output filename ending in .pdf, .html or .tex")
+    if args.engine and suffix != ".pdf":
+        parser.error("--engine requires PDF output")
+    try:
+        theme = Theme(args.primary, args.accent)
+        cv = load_cv(args.source, reader=args.reader)
+        photo = args.photo
+        if photo and not photo.is_file():
+            raise ValueError(f"Portrait not found: {photo}")
+        if suffix == ".pdf":
+            data = render_pdf(
+                cv, theme=theme, photo=photo, engine=args.engine or "pdflatex"
+            )
+        elif suffix == ".html":
+            data = render_html(cv, theme=theme, photo=photo).encode("utf-8")
+        else:
+            if photo:
+                photo = os.path.relpath(photo, output.parent if output else Path.cwd())
+            tex = render_latex(cv, theme=theme, photo=photo)
+            if not output:
+                sys.stdout.write(tex)
+                return 0
+            data = tex.encode("utf-8")
+        _write(output, data)
+    except (ValueError, OSError, BuildError) as exc:
+        print(f"libcv: {exc}", file=sys.stderr)
+        return 1
+    return 0
