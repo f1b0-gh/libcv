@@ -122,6 +122,8 @@ def test_no_index_uses_sorted_paths_and_ignores_reserved_and_hidden(tmp_path):
         "x-cv-details: string",
         "x-cv-details: [false]",
         "x-cv-details: [null]",
+        "x-cv-keep-together: null",
+        'x-cv-keep-together: "false"',
     ],
 )
 def test_bad_entry_has_file_context(tmp_path, extra):
@@ -181,3 +183,41 @@ def test_placement_is_an_explicit_boolean(tmp_path, flag):
     else:
         with pytest.raises(ValueError, match="x-cv-page-break-before"):
             load_cv(tmp_path)
+
+
+def test_heading_placement_preserves_dates_and_unrelated_text():
+    cv = parse_markdown(
+        "# Sam\n## Work {.keep-together}\n### Designer · Studio {.allow-breaks}\n"
+        "**2024** | Paris\n\n- Maps\n### Engineer\n\nPlain {.allow-breaks}\n"
+        "## Skills {.other}\n### Teaching {.allow-breaks}\n\nWorkshops"
+    )
+    work, skills = cv.sections
+    assert work.title == "Work" and work.keep_together
+    assert work.entries == (
+        Entry("Designer", "Studio", "2024", ("Paris",), "- Maps", keep_together=False),
+        Entry("Engineer", body="Plain {.allow-breaks}"),
+    )
+    assert skills.title == "Skills {.other}" and not skills.keep_together
+    assert not skills.entries[0].keep_together
+
+
+def test_bundle_combines_section_placement_and_preserves_entry_override(tmp_path):
+    (tmp_path / "cv.md").write_text("---\ntype: CV\ntitle: Sam\n---\n## Work")
+    (tmp_path / "job.md").write_text(
+        "---\ntype: Entry\ntitle: Designer\nx-cv-section: Work\n"
+        "x-cv-keep-together: false\n---\n"
+    )
+    section = tmp_path / "work.md"
+    meta = "---\ntype: Section\ntitle: Work\nx-cv-page-break-before: true\n"
+    section.write_text(meta + "x-cv-keep-together: true\n---\n")
+    assert load_cv(tmp_path).sections == (
+        Section(
+            "Work",
+            entries=(Entry("Designer", keep_together=False),),
+            page_break_before=True,
+            keep_together=True,
+        ),
+    )
+    section.write_text(meta + "x-cv-keep-together: 1\n---\n")
+    with pytest.raises(ValueError, match="work.md: x-cv-keep-together"):
+        load_cv(tmp_path)

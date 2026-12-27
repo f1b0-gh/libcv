@@ -20,6 +20,18 @@
   \textperiodcentered{}\quad\thepage/\pageref*{LastPage}}
 \setlist{leftmargin=1.45em,topsep=2pt,itemsep=1pt,parsep=0pt,partopsep=0pt}
 \setlist[itemize]{label=\textcolor{accent}{\textbullet}}
+% Measure the typeset block at full width. If it is taller than a page,
+% typeset it in normal flow so even framed highlights can split.
+\newbox\cvblock
+\NewDocumentEnvironment{cvkeep}{+b}{%
+  \par
+  \setbox\cvblock=\vbox{\renewcommand{\Needspace}[1]{}#1\par}%
+  \ifdim\dimexpr\ht\cvblock+\dp\cvblock\relax>\textheight
+    #1%
+  \else
+    \vskip0pt\nointerlineskip\box\cvblock
+  \fi
+}{}
 \newcommand{\cvsection}[1]{%
   \par\Needspace{5\baselineskip}\vspace{5pt}%
   {\large\bfseries\color{primary}\textcolor{accent}{\rule[-2pt]{3pt}{12pt}}\hspace{6pt}#1\par}\nopagebreak}

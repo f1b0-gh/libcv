@@ -79,8 +79,28 @@ def test_explicit_page_break_and_undated_subheading():
     )
     cv = CV("Alex", sections=(Section("Languages", "English"), second))
     tex = render_latex(cv)
-    assert "\\newpage\n\\cvsection{Hobbies}" in tex
+    assert "\\newpage\n\\begin{cvkeep}\n\\cvsection{Hobbies}" in tex
     assert r"\cvtopic{Music}" in tex
     preview = render_html(cv)
-    assert '<section class="new-page"><h2>Hobbies' in preview
+    assert '<section class="new-page">' in preview
+    assert "<h2>Hobbies</h2>" in preview
     assert '<h3 class="topic">Music</h3>' in preview
+
+
+def test_placement_wraps_only_selected_blocks():
+    work = Section(
+        "Experience",
+        entries=(Entry("Designer"), Entry("Developer", keep_together=False)),
+        page_break_before=True,
+        keep_together=True,
+    )
+    cv = CV("Sam", sections=(work,))
+    html = render_html(cv)
+    assert '<section class="new-page keep-together"' in html
+    assert html.count('<div class="keep-together"') == 1
+    assert "</article>\n</div>\n<article>" in html
+    assert '<article><h3 class="topic">Developer' in html
+    tex = render_latex(cv)
+    assert tex.count(r"\begin{cvkeep}") == tex.count(r"\end{cvkeep}") == 2
+    assert "\\newpage\n\\begin{cvkeep}" in tex
+    assert "\\end{cvkeep}\n\\cvtopic{Developer}\n\\end{cvkeep}" in tex

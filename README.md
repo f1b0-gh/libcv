@@ -56,6 +56,11 @@ and PDF engines.
 For a CV split across files, the [OKF guide](docs/reference.md#multiple-files)
 explains how to group entries and keep drafts out of the result.
 
+When printing, libcv keeps each `###` job with its dates, bullets and
+highlights if they fit on a page. To keep several jobs together, write
+`## Experience {.keep-together}`. See [pagination](docs/reference.md#pagination)
+for long entries and OKF files.
+
 ## Use it in Python
 
 Run `uv run --locked python` from the checkout, or add the library to
@@ -71,6 +76,8 @@ Path("cv.html").write_text(render_html(cv), encoding="utf-8")
 ```
 
 ## Development
+
+[Architecture](ARCHITECTURE.md) traces a job from Markdown to both PDF engines.
 
 - `nix develop` provides Python, uv, Node.js 24 and the PDF tools.
 - `nix build` creates `./result/bin/libcv`.

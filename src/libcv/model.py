@@ -13,6 +13,7 @@ class Entry:
     dates: str = ""
     details: tuple[str, ...] = ()
     body: str = ""
+    keep_together: bool = True
 
     @property
     def is_topic(self) -> bool:
@@ -28,6 +29,7 @@ class Section:
     body: str = ""
     entries: tuple[Entry, ...] = ()
     page_break_before: bool = False
+    keep_together: bool = False
 
 
 @dataclass(frozen=True)
