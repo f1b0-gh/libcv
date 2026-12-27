@@ -62,6 +62,13 @@ def _field(meta: dict[str, object], key: str, default: str = "") -> str:
     return value.strip()
 
 
+def _flag(meta: dict[str, object], key: str, default: bool) -> bool:
+    value = meta.get(key, default)
+    if isinstance(value, bool):
+        return value
+    raise ValueError(f"{key} must be a boolean")
+
+
 def _parts(body: str) -> Iterator[tuple[str, str, str]]:
     """Split at top-level headings only. Keep lists and quotations intact."""
     lines = body.splitlines()
@@ -83,21 +90,31 @@ def _parts(body: str) -> Iterator[tuple[str, str, str]]:
     yield tag, title, "\n".join(lines[start:]).rstrip()
 
 
+def _placement(heading: str, *, default: bool) -> tuple[str, bool]:
+    """Only consume a trailing pagination class on a section or entry heading."""
+    match = re.search(r"\s+\{\.(keep-together|allow-breaks)\}$", heading)
+    if match:
+        return heading[: match.start()], match[1] == "keep-together"
+    return heading, default
+
+
 def _entry(heading: str, text: str) -> Entry:
+    heading, keep = _placement(heading, default=True)
     title, _, organization = heading.partition(" · ")
     first, _, rest = text.partition("\n")
     match = re.fullmatch(r"\*\*([^*]+)\*\*(?:\s*\|\s*(.+))?\s*", first)
     if not match:
-        return Entry(title, organization, body=text.strip())
+        return Entry(title, organization, body=text.strip(), keep_together=keep)
     details = tuple(x.strip() for x in (match[2] or "").split("·") if x.strip())
-    return Entry(title, organization, match[1].strip(), details, rest.strip())
+    return Entry(title, organization, match[1].strip(), details, rest.strip(), keep)
 
 
 def _sections(parts: Iterator[tuple[str, str, str]]) -> tuple[Section, ...]:
     sections: list[Section] = []
     for tag, title, text in parts:
         if tag == "h2":
-            sections.append(Section(title, text.strip()))
+            title, keep = _placement(title, default=False)
+            sections.append(Section(title, text.strip(), keep_together=keep))
         elif tag == "h3":
             if not sections:
                 raise ValueError("An entry needs a section heading")
@@ -186,10 +203,12 @@ def _section_document(
 ) -> tuple[Section, ...]:
     title, intro, parts = _split(body, title)
     first, *others = _sections(chain([("h2", title, intro)], parts))
-    page_break = meta.get("x-cv-page-break-before", False)
-    if isinstance(page_break, bool):
-        return (replace(first, page_break_before=page_break), *others)
-    raise ValueError("x-cv-page-break-before must be a boolean")
+    first = replace(
+        first,
+        page_break_before=_flag(meta, "x-cv-page-break-before", False),
+        keep_together=_flag(meta, "x-cv-keep-together", first.keep_together),
+    )
+    return (first, *others)
 
 
 def _entry_document(meta: dict[str, object], title: str, body: str) -> Section:
@@ -207,6 +226,7 @@ def _entry_document(meta: dict[str, object], title: str, body: str) -> Section:
         _field(meta, "x-cv-dates"),
         tuple(details),
         body.strip(),
+        keep_together=_flag(meta, "x-cv-keep-together", True),
     )
     return Section(group, entries=(entry,))
 
@@ -221,7 +241,9 @@ def _grouped(sections: tuple[Section, ...]) -> tuple[Section, ...]:
                 section.title,
                 "\n\n".join(filter(None, (previous.body, section.body))),
                 previous.entries + section.entries,
-                previous.page_break_before or section.page_break_before,
+                page_break_before=previous.page_break_before
+                or section.page_break_before,
+                keep_together=previous.keep_together or section.keep_together,
             )
         groups[section.title] = section
     return tuple(groups.values())

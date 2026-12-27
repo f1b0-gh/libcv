@@ -7,7 +7,7 @@ from importlib.resources import files
 from pathlib import Path
 
 from .markup import html, latex, tex_escape
-from .model import CV, DEFAULT_THEME, Theme
+from .model import CV, DEFAULT_THEME, Entry, Section, Theme
 
 
 def _layout(filename: str, theme: Theme) -> str:
@@ -21,6 +21,41 @@ def photo_type(path: Path) -> str:
     if path.suffix.lower() not in {".jpg", ".jpeg", ".png"}:
         raise ValueError("Use a JPEG or PNG portrait")
     return "png" if path.suffix.lower() == ".png" else "jpeg"
+
+
+def _keep_heading(section: Section) -> bool:
+    """Include the heading in the first entry's height when no intro separates them."""
+    return (
+        not section.body and bool(section.entries) and section.entries[0].keep_together
+    )
+
+
+def _latex_entry(entry: Entry) -> list[str]:
+    if entry.is_topic:
+        return [r"\cvtopic{" + latex.inline(entry.title) + "}", latex.body(entry.body)]
+    org = ""
+    if entry.organization:
+        org = (
+            r"\quad\textcolor{accent!55!white}{"
+            + latex.inline(entry.organization)
+            + "}"
+        )
+    lines = [
+        rf"\cventry{{{latex.inline(entry.title)}}}{{{org}}}{{{latex.inline(entry.dates)}}}"
+    ]
+    if entry.details:
+        lines.append(
+            " ".join(latex.wrap("tag", latex.inline(d)) for d in entry.details)
+            + r"\par\nopagebreak"
+        )
+    lines.append(latex.body(entry.body))
+    return lines
+
+
+def _latex_block(lines: list[str], keep: bool) -> list[str]:
+    if keep:
+        return [r"\begin{cvkeep}", *lines, r"\end{cvkeep}"]
+    return lines
 
 
 def render_latex(
@@ -52,31 +87,26 @@ def render_latex(
     for section in cv.sections:
         if section.page_break_before:
             lines.append(r"\newpage")
-        lines.append(r"\cvsection{" + latex.inline(section.title) + "}")
-        lines.append(latex.body(section.body))
-        for entry in section.entries:
-            if entry.is_topic:
-                lines.append(r"\cvtopic{" + latex.inline(entry.title) + "}")
-                lines.append(latex.body(entry.body))
-                continue
-            org = ""
-            if entry.organization:
-                org = (
-                    r"\quad\textcolor{accent!55!white}{"
-                    + latex.inline(entry.organization)
-                    + "}"
-                )
-            lines.append(
-                rf"\cventry{{{latex.inline(entry.title)}}}{{{org}}}{{{latex.inline(entry.dates)}}}"
-            )
-            if entry.details:
-                lines.append(
-                    " ".join(latex.wrap("tag", latex.inline(d)) for d in entry.details)
-                    + r"\par\nopagebreak"
-                )
-            lines.append(latex.body(entry.body))
+        content = [
+            r"\cvsection{" + latex.inline(section.title) + "}",
+            latex.body(section.body),
+        ]
+        for index, entry in enumerate(section.entries):
+            block = _latex_entry(entry)
+            if index == 0 and _keep_heading(section):
+                block = content + block
+                content = []
+            content.extend(_latex_block(block, entry.keep_together))
+        lines.extend(_latex_block(content, section.keep_together))
     lines.append(r"\end{document}")
     return "\n".join(line.rstrip() for line in lines if line) + "\n"
+
+
+def _print_attributes(anchor: str, keep: bool, new_page: bool = False) -> str:
+    if keep:
+        classes = "new-page keep-together" if new_page else "keep-together"
+        return f' class="{classes}" id="cv-keep-{anchor}"'
+    return ' class="new-page"' if new_page else ""
 
 
 def render_html(
@@ -101,11 +131,18 @@ def render_html(
     lines.append(f"<h1>{escape(cv.name)}</h1>")
     lines.extend(f"<div>{html.inline(line)}</div>" for line in cv.header)
     lines.append("</header>")
-    for section in cv.sections:
-        placement = ' class="new-page"' if section.page_break_before else ""
-        lines.append(f"<section{placement}><h2>{html.inline(section.title)}</h2>")
+    for i, section in enumerate(cv.sections):
+        placement = _print_attributes(
+            str(i), section.keep_together, section.page_break_before
+        )
+        lines.append(f"<section{placement}>")
+        keep_heading = _keep_heading(section)
+        if keep_heading:
+            placement = _print_attributes(f"{i}-0", keep=True)
+            lines.append(f"<div{placement}>")
+        lines.append(f"<h2>{html.inline(section.title)}</h2>")
         lines.append(html.body(section.body))
-        for entry in section.entries:
+        for j, entry in enumerate(section.entries):
             dates = (
                 f'<span class="dates">{html.inline(entry.dates)}</span>'
                 if entry.dates
@@ -117,8 +154,12 @@ def render_html(
                 else ""
             )
             kind = ' class="topic"' if entry.is_topic else ""
+            with_heading = keep_heading and j == 0
+            placement = _print_attributes(
+                f"{i}-{j}", entry.keep_together and not with_heading
+            )
             lines.append(
-                f"<article><h3{kind}>{dates}{html.inline(entry.title)}{org}</h3>"
+                f"<article{placement}><h3{kind}>{dates}{html.inline(entry.title)}{org}</h3>"
             )
             if entry.details:
                 lines.append(
@@ -128,6 +169,8 @@ def render_html(
                 )
             lines.append(html.body(entry.body))
             lines.append("</article>")
+            if with_heading:
+                lines.append("</div>")
         lines.append("</section>")
     lines.append("</body></html>")
     return "\n".join(lines)

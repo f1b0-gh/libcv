@@ -2,6 +2,7 @@
 
 import shutil
 import subprocess
+from collections import Counter
 from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -68,9 +69,21 @@ def render_pdf(
             raise BuildError("Install libcv[weasyprint] to use this engine") from exc
         except OSError as exc:
             raise BuildError("Check the WeasyPrint system libraries") from exc
-        return weasyprint.HTML(
-            string=render_html(cv, theme=theme, photo=photo)
-        ).write_pdf()
+        source = weasyprint.HTML(string=render_html(cv, theme=theme, photo=photo))
+        document = source.render()
+        # An oversized block can leave a page with only its heading. WeasyPrint
+        # repeats its anchor on each fragment, so relax only those keeps once.
+        counts = Counter(
+            name
+            for page in document.pages
+            for name in page.anchors
+            if name.startswith("cv-keep-")
+        )
+        split = [f"#{name}" for name, count in counts.items() if count > 1]
+        if split:
+            css = ", ".join(split) + " { break-inside: auto !important; }"
+            return source.write_pdf(stylesheets=[weasyprint.CSS(string=css)])
+        return document.write_pdf()
     if engine != "pdflatex":
         raise ValueError(f"Unknown PDF engine: {engine}")
     with TemporaryDirectory(prefix="libcv-") as work:

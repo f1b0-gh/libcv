@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from libcv import CV, load_cv, render_pdf
+from libcv import CV, load_cv, parse_markdown, render_pdf
 from libcv.cli import main
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -108,3 +108,91 @@ def test_real_weasyprint(tmp_path):
         assert "Camille Laurent" in text
         assert "18%" in text
         assert "Université Grenoble Alpes" in text
+
+
+@pytest.fixture(params=["pdflatex", "weasyprint"])
+def printed_pages(request):
+    if not shutil.which("pdftotext"):
+        pytest.skip("requires pdftotext")
+    if request.param == "pdflatex":
+        if not shutil.which("pdflatex"):
+            pytest.skip("requires TeX Live")
+    else:
+        pytest.importorskip("weasyprint")
+
+    def pages(markdown: str) -> list[str]:
+        pdf = render_pdf(parse_markdown(markdown), engine=request.param)
+        text = subprocess.check_output(["pdftotext", "-", "-"], input=pdf).decode()
+        return text.rstrip("\f").split("\f")
+
+    return pages
+
+
+def test_job_moves_with_heading_and_highlight(printed_pages):
+    first, second = printed_pages(
+        "# Sam\n## Profile\n"
+        + "- Earlier task\n" * 36
+        + "\n## Experience\n### Designer · Studio\n**2024** | Paris\n\n"
+        + "- Designed maps\n" * 24
+        + "\n> Final highlight"
+    )
+    assert "Earlier task" in first
+    for label in ("Experience", "Designer", "Paris", "Final highlight"):
+        assert label in second and label not in first
+    assert second.count("Designed maps") == 24
+
+
+def test_job_can_use_remaining_space_when_breaks_allowed(printed_pages):
+    first, second = printed_pages(
+        "# Sam\n## Profile\n"
+        + "- Earlier task\n" * 36
+        + "\n## Experience\n### Designer · Studio {.allow-breaks}\n**2024** | Paris\n\n"
+        + "- Designed maps\n" * 24
+        + "\n> Final highlight"
+    )
+    assert "Designer" in first and "Final highlight" in second
+    assert "Designed maps" in first and "Designed maps" in second
+
+
+def test_keep_section_moves_multiple_jobs(printed_pages):
+    first, second = printed_pages(
+        "# Sam\n## Profile\n"
+        + "- Earlier task\n" * 36
+        + "\n## Experience {.keep-together}\n### Designer · Studio\n**2024** | Paris\n\n"
+        + "- Designed maps\n" * 9
+        + "\n> First highlight\n\n### Engineer · Lab\n**2023** | Lyon\n\n"
+        + "- Built tools\n" * 9
+        + "\n> Second highlight"
+    )
+    assert "Earlier task" in first
+    for label in (
+        "Experience",
+        "Designer",
+        "First highlight",
+        "Engineer",
+        "Second highlight",
+    ):
+        assert label in second and label not in first
+
+
+def test_oversized_section_can_break_between_jobs(printed_pages):
+    first, second = printed_pages(
+        "# Sam\n## Experience {.keep-together}\n### Designer · Studio\n\n"
+        + "- Designed maps\n" * 32
+        + "\n### Engineer · Lab\n\n"
+        + "- Built tools\n" * 32
+    )
+    assert "Experience" in first and first.count("Designed maps") == 32
+    assert "Engineer" in second and second.count("Built tools") == 32
+
+
+def test_oversized_job_can_span_pages(printed_pages):
+    pages = printed_pages(
+        "# Sam\n## Experience {.keep-together}\n### Developer · Studio\n\n"
+        + "- Built tools\n" * 115
+        + "\n> Final highlight"
+    )
+    assert len(pages) > 1
+    assert "Developer" in pages[0] and "Final highlight" in pages[-1]
+    assert all("Built tools" in page for page in pages)
+    assert sum(page.count("Built tools") for page in pages) == 115

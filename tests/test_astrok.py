@@ -26,9 +26,12 @@ def test_astrok_selects_only_indexed_content(tmp_path):
     (tmp_path / "me.md").write_text("---\ntype: CV\ntitle: Sam\n---\n")
     (tmp_path / "roles").mkdir()
     (tmp_path / "roles/my job.md").write_text(
-        "---\ntype: Entry\ntitle: Engineer\nx-cv-section: Work\n---\n#### Details\n\n**Systems**"
+        "---\ntype: Entry\ntitle: Engineer\nx-cv-section: Work\n"
+        "x-cv-keep-together: false\n---\n#### Details\n\n**Systems**"
     )
     (tmp_path / "draft.md").write_text("---\ntype: Section\ntitle: PRIVATE\n---\nDraft")
-    doc = render_html(load_cv(tmp_path / "index.md", reader="astrok"))
+    cv = load_cv(tmp_path / "index.md", reader="astrok")
+    assert not cv.sections[0].entries[0].keep_together
+    doc = render_html(cv)
     assert "<strong>Systems</strong>" in doc
     assert "PRIVATE" not in doc and "x-cv-" not in doc

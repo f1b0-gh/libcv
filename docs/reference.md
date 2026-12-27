@@ -64,6 +64,57 @@ Paragraphs, lists, emphasis, code and HTTP(S), email and phone links work in
 both layouts. Raw HTML and LaTeX appear as text. Inline images show their
 alt text. Tables and footnotes have no special layout.
 
+## Pagination
+
+Each `###` entry stays together by default. If a job fits on a fresh page
+but the current page has too little space, its heading, dates, details,
+bullets and highlights move together. Sections can break between jobs.
+
+To keep a short **section** on one page, add `{.keep-together}` at the end
+of its heading. This also works for a section containing only text or a list.
+
+```md
+## Experience {.keep-together}
+
+### Designer · Transit Atlas
+**2022 – present**
+
+- Redesigned the bus map.
+
+### Designer · Library Lab
+**2018 – 2022**
+
+- Tested shelf labels with readers.
+```
+
+If the whole section is too tall, each job still has its own setting.
+An entry taller than a page can split. To let a shorter job use the
+space left on a page, write `### Designer · Library Lab {.allow-breaks}`.
+Leave the section free to split as well. This also helps when a browser
+moves an oversized entry to a fresh page before splitting it.
+
+| Scope | OKF frontmatter | Python | Default |
+| --- | --- | --- | --- |
+| Section, including all grouped entries | `x-cv-keep-together: true` | `Section(..., keep_together=True)` | Allow breaks |
+| Individual entry | `x-cv-keep-together: false` | `Entry(..., keep_together=False)` | Keep together |
+
+Use unquoted `true` or `false` in OKF. To keep the two jobs in the
+[example bundle](../examples/okf/index.md) together, add a file with
+the following frontmatter and link it from the index alongside the jobs.
+
+```yaml
+---
+type: Section
+title: Experience
+x-cv-keep-together: true
+---
+```
+
+To always start a section on a fresh page, set `x-cv-page-break-before: true`
+on the section. You can combine it with `x-cv-keep-together`. These settings
+apply to PDF and printed HTML. The screen preview scrolls continuously.
+Fonts and available space can change where each engine breaks a page.
+
 ## Multiple files
 
 The [example folder](../examples/okf) uses

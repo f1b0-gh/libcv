@@ -82,6 +82,7 @@ blockquote > p:first-child { color: var(--primary); }
   body { font-size: 9.5pt; line-height: 1.19; }
   blockquote { font-size: 8.5pt; }
   .new-page { break-before: page; }
+  .keep-together { break-inside: avoid; }
 }
 @media screen {
   html { background: #efedf0; }
