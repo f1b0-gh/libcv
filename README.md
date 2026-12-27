@@ -85,3 +85,7 @@ Path("cv.html").write_text(render_html(cv), encoding="utf-8")
 
 See the [reference](docs/reference.md) for Markdown syntax, Astrok,
 the Python API and [checks with uv](docs/reference.md#development).
+
+## License
+
+libcv is licensed under the [Apache License, Version 2.0](LICENSE).

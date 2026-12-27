@@ -60,6 +60,7 @@
               fileset = lib.fileset.unions [
                 ./pyproject.toml
                 ./README.md
+                ./LICENSE
                 ./src
               ];
             };
@@ -81,7 +82,10 @@
               "--set-default FONTCONFIG_FILE ${fonts}"
             ];
             pythonImportsCheck = [ "libcv" ];
-            meta.mainProgram = "libcv";
+            meta = {
+              license = lib.licenses.asl20;
+              mainProgram = "libcv";
+            };
           };
         }
       ) tools;
