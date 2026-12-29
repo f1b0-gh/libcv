@@ -41,6 +41,43 @@ uv run --locked --extra weasyprint libcv examples/okf --engine weasyprint -o bui
   [native libraries](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html).
   Fonts and page breaks can differ from pdfLaTeX.
 
+## Layouts
+
+Use `--layout modern` with Markdown or OKF for HTML, LaTeX or either PDF
+engine. Compare the [French example](../examples/modern-fr.md) with its
+[pdfLaTeX output](modern-fr.png). Omit the option or use `--layout classic`
+for the original compact layout.
+
+```md
+# Camille Martin
+AI Engineer
+Python, PyTorch, LangChain · 5 ans d’expérience
+Lyon · [camille@example.org](mailto:camille@example.org)
+
+## Compétences
+
+Python · PyTorch · LangChain · RAG · Agents {.tags}
+
+## Expériences
+
+### Data Scientist · Compagnie d’assurance
+**2023 à aujourd’hui** | Lyon
+
+- Création d’un assistant de recherche. **Temps de recherche divisé par 3**.
+```
+
+- In `modern`, the first line below the name is the role. A final line
+  after the role uses smaller type for contact details. Lines in between
+  form the summary.
+- End a standalone paragraph with ` {.tags}` to turn its middle-dot-separated
+  items into tags in either layout. Separate groups with a blank line.
+  Each group wraps as needed. Keep individual tags short for LaTeX.
+- Under each role, `modern` puts the organization and first detail (here,
+  Lyon) together, followed by any other details and the dates.
+- In lists, `modern` gives plain `**bold phrases**` a pale accent background
+  that wraps with the text. Bold spans containing links, code or other
+  formatting keep their usual styling. The `classic` layout keeps bold type.
+
 Use `--primary 15364A --accent B66A22` to change the colors. Add a JPEG or
 PNG with `--photo portrait.jpg`. HTML and PDF include the image. Saved TeX
 refers to it by relative path, so keep the photo in place and compile from
@@ -161,8 +198,16 @@ directory. Use the default Python reader for a single file.
 these records directly or use `dataclasses.replace` to customize a copy.
 
 `render_html(cv)` and `render_latex(cv)` return strings.
-`render_pdf(cv, engine="pdflatex")` returns bytes. All three accept a
-`theme` such as `Theme(primary="15364A", accent="B66A22")`.
+`render_pdf(cv, engine="pdflatex")` returns bytes. All three accept
+`layout="classic"` (default) or `layout="modern"`. To override the layout's
+colors, pass a `theme` such as `Theme(primary="15364A", accent="B66A22")`.
+
+```python
+from libcv import load_cv, render_html
+
+cv = load_cv("examples/modern-fr.md")
+preview = render_html(cv, layout="modern")
+```
 
 Invalid data raises `ValueError`, filesystem errors raise `OSError` and
 PDF compilation failures raise `libcv.BuildError`.

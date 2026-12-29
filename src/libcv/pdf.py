@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
 
-from .model import CV, DEFAULT_THEME, Theme
+from .model import CV, Layout, Theme
 from .render import photo_type, render_html, render_latex
 
 
@@ -57,7 +57,8 @@ def _compile(directory: Path) -> bytes:
 def render_pdf(
     cv: CV,
     *,
-    theme: Theme = DEFAULT_THEME,
+    layout: Layout = "classic",
+    theme: Theme | None = None,
     photo: str | Path | None = None,
     engine: Literal["pdflatex", "weasyprint"] = "pdflatex",
 ) -> bytes:
@@ -69,7 +70,9 @@ def render_pdf(
             raise BuildError("Install libcv[weasyprint] to use this engine") from exc
         except OSError as exc:
             raise BuildError("Check the WeasyPrint system libraries") from exc
-        source = weasyprint.HTML(string=render_html(cv, theme=theme, photo=photo))
+        source = weasyprint.HTML(
+            string=render_html(cv, layout=layout, theme=theme, photo=photo)
+        )
         document = source.render()
         # An oversized block can leave a page with only its heading. WeasyPrint
         # repeats its anchor on each fragment, so relax only those keeps once.
@@ -94,6 +97,6 @@ def render_pdf(
             photo_type(path)
             staged = "portrait" + path.suffix.lower()
             shutil.copyfile(path, directory / staged)
-        tex = render_latex(cv, photo=staged, theme=theme)
+        tex = render_latex(cv, layout=layout, photo=staged, theme=theme)
         (directory / "cv.tex").write_text(tex, encoding="utf-8")
         return _compile(directory)

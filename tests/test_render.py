@@ -73,6 +73,49 @@ def test_programmatic_document_and_theme():
         Theme(primary="white}")
 
 
+def test_modern_layout_separates_role_metadata_skills_and_results():
+    cv = load_cv(ROOT / "examples/modern-fr.md")
+    preview = render_html(cv, layout="modern")
+    tex = render_latex(cv, layout="modern")
+    assert preview.count('<span class="tag">') == tex.count(r"\cvtag{") == 9
+    assert "{.tags}" not in preview + tex
+    assert "<h3>Data Scientist</h3>" in preview
+    assert "Compagnie d’assurance, Lyon · 2023 à aujourd’hui" in preview
+    assert (
+        r"Compagnie d’assurance, Lyon \textperiodcentered{} 2023 à aujourd’hui" in tex
+    )
+    assert "<mark>Temps de recherche d’une clause divisé par 3</mark>" in preview
+    assert r"\cvmark{82 \% des demandes" in tex
+    assert render_html(cv) == render_html(cv, layout="classic")
+    assert render_latex(cv) == render_latex(cv, layout="classic")
+    assert "<mark>" not in render_html(cv)
+    assert r"\textbf{82 \% des demandes" in render_latex(cv)
+
+
+def test_modern_layout_escapes_contents_and_keeps_regular_markdown():
+    cv = parse_markdown(
+        "# Sam\n**Engineer**\n\n## Work\n\nA · B\n\n"
+        "C&Q · [Site](https://example.org) {.tags}\n\n"
+        "### R&D · A < B\n**2024** | <Paris> · 50 %\n\n"
+        "**Intro**\n\n- **<script> & 90 %** and **[link](https://example.org)**"
+    )
+    theme = Theme("213456", "CAB123")
+    preview = render_html(cv, layout="modern", theme=theme)
+    tex = render_latex(cv, layout="modern", theme=theme)
+    assert "#213456" in preview and "#CAB123" in preview
+    assert r"\definecolor{accent}{HTML}{CAB123}" in tex
+    assert "<p>A · B</p>" in preview
+    assert '<span class="tag">C&amp;Q</span>' in preview
+    assert "A &lt; B, &lt;Paris&gt; · 50 % · 2024" in preview
+    assert (
+        "<strong>Engineer</strong>" in preview and "<strong>Intro</strong>" in preview
+    )
+    assert "<mark>&lt;script&gt; &amp; 90 %</mark>" in preview
+    assert '<a href="https://example.org">link</a>' in preview
+    assert r"\cvmark{<script> \& 90 \%}" in tex
+    assert r"\href{https://example.org}{link}" in tex
+
+
 def test_explicit_page_break_and_undated_subheading():
     second = Section(
         "Hobbies", entries=(Entry("Music", body="Piano"),), page_break_before=True

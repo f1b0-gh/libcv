@@ -6,12 +6,18 @@ from html import escape
 from importlib.resources import files
 from pathlib import Path
 
-from .markup import html, latex, tex_escape
-from .model import CV, DEFAULT_THEME, Entry, Section, Theme
+from .markup import Markup, html, latex, tex_escape
+from .model import CV, LAYOUTS, Entry, Layout, Section, Theme
 
 
-def _layout(filename: str, theme: Theme) -> str:
-    template = files("libcv").joinpath(filename).read_text(encoding="utf-8")
+def _layout(extension: str, layout: Layout, theme: Theme | None) -> str:
+    if layout not in LAYOUTS:
+        raise ValueError(f"Unknown layout: {layout}")
+    theme = theme or LAYOUTS[layout]
+    template = "".join(
+        files("libcv").joinpath(f"{name}.{extension}").read_text(encoding="utf-8")
+        for name in ("layout", layout)
+    )
     return template.replace("@PRIMARY@", theme.primary).replace(
         "@ACCENT@", theme.accent
     )
@@ -30,9 +36,22 @@ def _keep_heading(section: Section) -> bool:
     )
 
 
-def _latex_entry(entry: Entry) -> list[str]:
+def _metadata(entry: Entry, markup: Markup) -> str:
+    """Organization, first detail (typically a city), further details and dates."""
+    location = ", ".join(
+        markup.inline(s) for s in (entry.organization, *entry.details[:1]) if s
+    )
+    rest = [markup.inline(s) for s in (*entry.details[1:], entry.dates) if s]
+    return markup.escape(" · ").join(filter(None, [location, *rest]))
+
+
+def _latex_entry(entry: Entry, layout: Layout) -> list[str]:
+    title = latex.inline(entry.title)
+    body = latex.body(entry.body, mark_results=layout == "modern")
     if entry.is_topic:
-        return [r"\cvtopic{" + latex.inline(entry.title) + "}", latex.body(entry.body)]
+        return [rf"\cvtopic{{{title}}}", body]
+    if layout == "modern":
+        return [rf"\cventry{{{title}}}{{{_metadata(entry, latex)}}}", body]
     org = ""
     if entry.organization:
         org = (
@@ -40,15 +59,13 @@ def _latex_entry(entry: Entry) -> list[str]:
             + latex.inline(entry.organization)
             + "}"
         )
-    lines = [
-        rf"\cventry{{{latex.inline(entry.title)}}}{{{org}}}{{{latex.inline(entry.dates)}}}"
-    ]
+    lines = [rf"\cventry{{{title}}}{{{org}}}{{{latex.inline(entry.dates)}}}"]
     if entry.details:
         lines.append(
             " ".join(latex.wrap("tag", latex.inline(d)) for d in entry.details)
             + r"\par\nopagebreak"
         )
-    lines.append(latex.body(entry.body))
+    lines.append(body)
     return lines
 
 
@@ -59,11 +76,15 @@ def _latex_block(lines: list[str], keep: bool) -> list[str]:
 
 
 def render_latex(
-    cv: CV, *, theme: Theme = DEFAULT_THEME, photo: str | Path | None = None
+    cv: CV,
+    *,
+    layout: Layout = "classic",
+    theme: Theme | None = None,
+    photo: str | Path | None = None,
 ) -> str:
     """Generate a full document. The optional portrait path is relative to TeX's working directory."""
     lines = [
-        _layout("layout.tex", theme),
+        _layout("tex", layout, theme),
         rf"\newcommand{{\cvname}}{{{tex_escape(cv.name)}}}",
         r"\begin{document}",
         r"\color{black!90}",
@@ -74,25 +95,31 @@ def render_latex(
         if not re.fullmatch(r"[a-zA-Z0-9._:/ -]+", filename):
             raise ValueError("Use a simple filename for the TeX portrait")
         lines.append(r"\begin{minipage}[t]{.78\linewidth}\vspace{0pt}")
-    lines.append(r"{\fontsize{26}{30}\selectfont\bfseries\color{primary}\cvname\par}")
-    for line in cv.header:
-        lines.append(r"{\small\color{black!75}" + latex.inline(line) + r"\par}")
+    lines.append(r"\cvtitle")
+    for i, line in enumerate(cv.header):
+        if i == 0:
+            style = "cvrole"
+        elif i == len(cv.header) - 1:
+            style = "cvcontact"
+        else:
+            style = "cvsummary"
+        lines.append(rf"\{style}{{{latex.inline(line)}}}")
     if photo is not None:
         lines += [
             r"\end{minipage}\hfill\begin{minipage}[t]{.19\linewidth}\vspace{0pt}\raggedleft",
             rf"\includegraphics[width=\linewidth,height=32mm,keepaspectratio]{{{filename}}}",
             r"\end{minipage}\par",
         ]
-    lines.append(r"\textcolor{accent}{\rule{\linewidth}{.8pt}}\par")
+    lines.append(r"\cvheaderend")
     for section in cv.sections:
         if section.page_break_before:
             lines.append(r"\newpage")
         content = [
             r"\cvsection{" + latex.inline(section.title) + "}",
-            latex.body(section.body),
+            latex.body(section.body, mark_results=layout == "modern"),
         ]
         for index, entry in enumerate(section.entries):
-            block = _latex_entry(entry)
+            block = _latex_entry(entry, layout)
             if index == 0 and _keep_heading(section):
                 block = content + block
                 content = []
@@ -110,14 +137,18 @@ def _print_attributes(anchor: str, keep: bool, new_page: bool = False) -> str:
 
 
 def render_html(
-    cv: CV, *, theme: Theme = DEFAULT_THEME, photo: str | Path | None = None
+    cv: CV,
+    *,
+    layout: Layout = "classic",
+    theme: Theme | None = None,
+    photo: str | Path | None = None,
 ) -> str:
     """Generate a self-contained HTML preview, with print styles for A4."""
     lines = [
         '<!doctype html><html><head><meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         f"<title>{escape(cv.name)}</title>",
-        "<style>" + _layout("layout.css", theme) + "</style></head><body><header>",
+        "<style>" + _layout("css", layout, theme) + "</style></head><body><header>",
     ]
     if photo is not None:
         path = Path(photo)
@@ -141,36 +172,38 @@ def render_html(
             placement = _print_attributes(f"{i}-0", keep=True)
             lines.append(f"<div{placement}>")
         lines.append(f"<h2>{html.inline(section.title)}</h2>")
-        lines.append(html.body(section.body))
+        lines.append(html.body(section.body, mark_results=layout == "modern"))
         for j, entry in enumerate(section.entries):
-            dates = (
-                f'<span class="dates">{html.inline(entry.dates)}</span>'
-                if entry.dates
-                else ""
-            )
-            org = (
-                f' <span class="org">{html.inline(entry.organization)}</span>'
-                if entry.organization
-                else ""
-            )
-            kind = ' class="topic"' if entry.is_topic else ""
             with_heading = keep_heading and j == 0
             placement = _print_attributes(
                 f"{i}-{j}", entry.keep_together and not with_heading
             )
-            lines.append(
-                f"<article{placement}><h3{kind}>{dates}{html.inline(entry.title)}{org}</h3>"
-            )
-            if entry.details:
-                lines.append(
-                    '<div class="details">'
-                    + " ".join(html.wrap("tag", html.inline(d)) for d in entry.details)
-                    + "</div>"
-                )
-            lines.append(html.body(entry.body))
+            lines.append(f"<article{placement}>" + _html_heading(entry, layout))
+            lines.append(html.body(entry.body, mark_results=layout == "modern"))
             lines.append("</article>")
             if with_heading:
                 lines.append("</div>")
         lines.append("</section>")
     lines.append("</body></html>")
     return "\n".join(lines)
+
+
+def _html_heading(entry: Entry, layout: Layout) -> str:
+    title = html.inline(entry.title)
+    if entry.is_topic:
+        return f'<h3 class="topic">{title}</h3>'
+    if layout == "modern":
+        return f'<h3>{title}</h3>\n<div class="details">{_metadata(entry, html)}</div>'
+    dates = (
+        f'<span class="dates">{html.inline(entry.dates)}</span>' if entry.dates else ""
+    )
+    org = (
+        f' <span class="org">{html.inline(entry.organization)}</span>'
+        if entry.organization
+        else ""
+    )
+    heading = f"<h3>{dates}{title}{org}</h3>"
+    if entry.details:
+        tags = " ".join(html.wrap("tag", html.inline(d)) for d in entry.details)
+        heading += f'\n<div class="details">{tags}</div>'
+    return heading
