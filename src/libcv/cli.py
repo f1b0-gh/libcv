@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from .model import Theme
+from .model import LAYOUTS, Theme
 from .pdf import BuildError, render_pdf
 from .render import render_html, render_latex
 from .source import load_cv
@@ -44,11 +44,13 @@ def main(argv: list[str] | None = None) -> int:
         help="PDF engine (default: pdflatex)",
     )
     parser.add_argument(
-        "--primary", default=Theme.primary, help="primary RGB hex, e.g. 3D2B5C"
+        "--layout",
+        choices=LAYOUTS,
+        default="classic",
+        help="CV layout (default: classic)",
     )
-    parser.add_argument(
-        "--accent", default=Theme.accent, help="accent RGB hex, e.g. C99A2A"
-    )
+    parser.add_argument("--primary", help="primary RGB hex, e.g. 3D2B5C")
+    parser.add_argument("--accent", help="accent RGB hex, e.g. C99A2A")
     args = parser.parse_args(argv)
     output = args.output
     suffix = output.suffix.lower() if output else ".tex"
@@ -57,21 +59,31 @@ def main(argv: list[str] | None = None) -> int:
     if args.engine and suffix != ".pdf":
         parser.error("--engine requires PDF output")
     try:
-        theme = Theme(args.primary, args.accent)
+        defaults = LAYOUTS[args.layout]
+        theme = Theme(
+            args.primary if args.primary is not None else defaults.primary,
+            args.accent if args.accent is not None else defaults.accent,
+        )
         cv = load_cv(args.source, reader=args.reader)
         photo = args.photo
         if photo and not photo.is_file():
             raise ValueError(f"Portrait not found: {photo}")
         if suffix == ".pdf":
             data = render_pdf(
-                cv, theme=theme, photo=photo, engine=args.engine or "pdflatex"
+                cv,
+                layout=args.layout,
+                theme=theme,
+                photo=photo,
+                engine=args.engine or "pdflatex",
             )
         elif suffix == ".html":
-            data = render_html(cv, theme=theme, photo=photo).encode("utf-8")
+            data = render_html(cv, layout=args.layout, theme=theme, photo=photo).encode(
+                "utf-8"
+            )
         else:
             if photo:
                 photo = os.path.relpath(photo, output.parent if output else Path.cwd())
-            tex = render_latex(cv, theme=theme, photo=photo)
+            tex = render_latex(cv, layout=args.layout, theme=theme, photo=photo)
             if not output:
                 sys.stdout.write(tex)
                 return 0

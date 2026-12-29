@@ -39,6 +39,25 @@ def test_cli_stdout_and_files(tmp_path, capsys, portrait):
     assert not capsys.readouterr().out
 
 
+def test_modern_cli_layout_and_color_override(tmp_path, capsys):
+    output = tmp_path / "cv.html"
+    assert (
+        main(
+            [str(BUNDLE), "--layout", "modern", "--accent", "AB6543", "-o", str(output)]
+        )
+        == 0
+    )
+    html = output.read_text()
+    assert "#AB6543" in html and "#20252B" in html
+    assert "<mark>34 routes</mark>" in html
+    assert "Transit Atlas, Lyon · Team of 4 · 2022 – present" in html
+    assert main([str(BUNDLE), "--layout", "modern"]) == 0
+    assert r"\cvmark{34 routes}" in capsys.readouterr().out
+    with pytest.raises(SystemExit) as exc:
+        main([str(BUNDLE), "--layout", "unknown"])
+    assert exc.value.code == 2
+
+
 def test_pdflatex_passes_are_isolated(monkeypatch, portrait):
     runs = []
 
@@ -120,12 +139,27 @@ def printed_pages(request):
     else:
         pytest.importorskip("weasyprint")
 
-    def pages(markdown: str) -> list[str]:
-        pdf = render_pdf(parse_markdown(markdown), engine=request.param)
+    def pages(markdown: str, *, layout="classic") -> list[str]:
+        pdf = render_pdf(parse_markdown(markdown), engine=request.param, layout=layout)
         text = subprocess.check_output(["pdftotext", "-", "-"], input=pdf).decode()
         return text.rstrip("\f").split("\f")
 
     return pages
+
+
+def test_modern_example_fits_and_results_are_searchable(printed_pages):
+    markdown = (ROOT / "examples/modern-fr.md").read_text(encoding="utf-8")
+    (page,) = printed_pages(markdown, layout="modern")
+    text = " ".join(page.split())
+    assert "Camille Martin" in text
+    assert "Évaluation de LLM" in text
+    assert "Compagnie d’assurance, Lyon" in text
+    assert (
+        "82 % des demandes orientées sans intervention, contre 55 % auparavant" in text
+    )
+    assert "200 questions de test rejouées à chaque version" in text
+    assert "Anglais" in text
+    assert "{.tags}" not in text
 
 
 def test_job_moves_with_heading_and_highlight(printed_pages):

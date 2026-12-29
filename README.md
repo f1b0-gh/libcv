@@ -27,6 +27,21 @@ Open either file. Under **Experience**, Camille's job at Transit Atlas
 appears first. Move Library Lab above it in [index.md](examples/okf/index.md)
 and rerun the command to reverse the order.
 
+## Choose a layout
+
+The default `classic` layout uses colored job headings. For a quieter page
+with outlined skills and highlighted results, try [the modern layout](docs/modern-fr.png).
+
+```sh
+uv run --locked libcv examples/modern-fr.md --layout modern -o build/modern-fr.html
+nix run . -- examples/modern-fr.md --layout modern -o build/modern-fr.pdf
+```
+
+In [Camille Martin’s CV](examples/modern-fr.md), each line ending in
+`{.tags}` groups skills into a row. Bold phrases in bullets pick out
+results, such as the drop in search time. You can [switch layouts](docs/reference.md#layouts)
+without editing the CV.
+
 ## Write your own CV
 
 Save this as `cv.md`. Use `#` for your name, `##` for sections and `###` for

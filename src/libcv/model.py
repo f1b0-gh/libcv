@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -55,3 +56,8 @@ class Theme:
 
 
 DEFAULT_THEME = Theme()
+Layout = Literal["classic", "modern"]
+LAYOUTS: dict[Layout, Theme] = {
+    "classic": DEFAULT_THEME,
+    "modern": Theme(primary="20252B", accent="F3BC49"),
+}

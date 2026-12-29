@@ -38,6 +38,20 @@ def _tex_link(url: str, label: str) -> str:
     return rf"\href{{{tex_escape(target)}}}{{{label}}}"
 
 
+def _is_result(node: SyntaxTreeNode) -> bool:
+    """Mark plain bold phrases in lists. Formatted spans keep their own styling."""
+    if node.type != "strong" or any(
+        child.type not in {"text", "softbreak"} for child in node.children
+    ):
+        return False
+    parent = node.parent
+    while parent is not None:
+        if parent.type == "list_item":
+            return True
+        parent = parent.parent
+    return False
+
+
 class Markup:
     def __init__(
         self,
@@ -52,14 +66,29 @@ class Markup:
     def inline(self, text: str) -> str:
         return self._render(SyntaxTreeNode(_md.parseInline(text)))
 
-    def body(self, text: str) -> str:
-        return self._render(SyntaxTreeNode(_md.parse(text)))
+    def body(self, text: str, *, mark_results: bool = False) -> str:
+        return self._render(SyntaxTreeNode(_md.parse(text)), mark_results)
 
     def wrap(self, kind: str, content: str) -> str:
         start, end = self.wrappers[kind]
         return start + content + end
 
-    def _render(self, node: SyntaxTreeNode) -> str:
+    def _tags(self, text: str) -> str | None:
+        row = text.removesuffix(" {.tags}")
+        labelled = re.fullmatch(r"(\*\*[^*\n]+:\*\*)\s+(.+ · .+)", row)
+        if labelled:
+            label, row = self.inline(labelled[1]) + " ", labelled[2]
+        elif row != text:
+            label = ""
+        else:
+            return None
+        tags = " ".join(
+            self.wrap("tag", self.inline(item.strip()))
+            for item in re.split(r"\s+·\s+", row)
+        )
+        return self.wrap("paragraph", label + tags)
+
+    def _render(self, node: SyntaxTreeNode, mark_results: bool = False) -> str:
         kind = node.type
         if kind in {"text", "image"}:
             return self.escape(node.content)
@@ -68,17 +97,12 @@ class Markup:
         if kind == "softbreak":
             return " "
         if kind == "paragraph" and node.parent and node.parent.type == "root":
-            # A labelled, middle-dot-separated row is a skill list in any language.
-            match = re.fullmatch(
-                r"(\*\*[^*\n]+:\*\*)\s+(.+ · .+)", node.children[0].content
-            )
-            if match:
-                tags = " ".join(
-                    self.wrap("tag", self.inline(s.strip()))
-                    for s in match[2].split(" · ")
-                )
-                return self.wrap("paragraph", self.inline(match[1]) + " " + tags)
-        content = "".join(self._render(child) for child in node.children)
+            tags = self._tags(node.children[0].content)
+            if tags is not None:
+                return tags
+        content = "".join(self._render(child, mark_results) for child in node.children)
+        if mark_results and _is_result(node):
+            return self.wrap("mark", content)
         if kind == "link":
             url = str(node.attrs["href"])
             if re.match(r"^(https?://|mailto:|tel:)", url, flags=re.IGNORECASE):
@@ -93,6 +117,7 @@ latex = Markup(
     _tex_link,
     {
         "strong": (r"\textbf{", "}"),
+        "mark": (r"\cvmark{", "}"),
         "em": (r"\textit{", "}"),
         "code": (r"\texttt{", "}"),
         "heading": (r"\textbf{", "}\\par\n"),
@@ -111,6 +136,7 @@ html = Markup(
     lambda url, label: f'<a href="{escape(url)}">{label}</a>',
     {
         "strong": ("<strong>", "</strong>"),
+        "mark": ("<mark>", "</mark>"),
         "em": ("<em>", "</em>"),
         "code": ("<code>", "</code>"),
         "heading": ("<h4>", "</h4>"),

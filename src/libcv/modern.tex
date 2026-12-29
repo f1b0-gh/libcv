@@ -1,0 +1,41 @@
+\definecolor{muted}{HTML}{5F666E}
+\AtBeginDocument{\raggedright\fontsize{12.7}{18}\selectfont}
+\setlist{leftmargin=1.1em,topsep=4pt,itemsep=6pt,parsep=0pt,partopsep=0pt}
+\setlist[itemize]{label=\textcolor{primary}{\textbullet}}
+\newcommand{\cvtitle}{{\fontsize{26}{30}\selectfont\bfseries\color{primary}\cvname\par}}
+\newcommand{\cvrole}[1]{\vspace{2pt}{\fontsize{17}{21}\selectfont\bfseries\color{primary}#1\par}}
+\newcommand{\cvsummary}[1]{#1\par}
+\newcommand{\cvcontact}[1]{{\fontsize{11.5}{16}\selectfont\color{muted}#1\par}}
+\newcommand{\cvheaderend}{\par}
+\newcommand{\cvsection}[1]{%
+  \par\Needspace{5\baselineskip}\vspace{17pt}%
+  {\fontsize{11.5}{15}\selectfont\bfseries\color{primary}%
+   \letterspacefont\tracked=\font 95\tracked\MakeUppercase{#1}\par
+   \nobreak\vskip 5pt\hrule height 1pt}%
+  \nobreak\vskip 6pt\nopagebreak}
+\newcommand{\cvtopic}[1]{%
+  \par\Needspace{3\baselineskip}\vspace{8pt}%
+  {\fontsize{14}{17}\selectfont\bfseries\color{primary}#1\par}\nopagebreak}
+\newcommand{\cventry}[2]{\cvtopic{#1}\cvcontact{#2}\nopagebreak}
+\newcommand{\cvtag}[1]{%
+  \begingroup\setlength{\fboxrule}{.65pt}\setlength{\fboxsep}{2.8pt}%
+  \fontsize{12}{15}\selectfont\color{primary}%
+  \rule[-11pt]{0pt}{25pt}%
+  \fcolorbox{primary!23}{white}{\hspace{5pt}\strut #1\hspace{5pt}}%
+  \endgroup\hspace{3pt}}
+% Paint the spaces with breakable glue so a marked result can span lines.
+\ExplSyntaxOn
+\seq_new:N \l_cv_words_seq
+\NewDocumentCommand{\cvmark}{m}{
+  \group_begin:
+  \setlength{\fboxsep}{0pt}
+  \seq_set_split:Nnn \l_cv_words_seq { ~ } { #1 }
+  \seq_map_indexed_inline:Nn \l_cv_words_seq {
+    \int_compare:nNnT { ##1 } > { 1 } {
+      \textcolor{accent!22}{\leaders\hrule height .83em depth .25em\hskip\fontdimen2\font}
+    }
+    \colorbox{accent!22}{\rule[-.25em]{0pt}{1.08em}##2}
+  }
+  \group_end:
+}
+\ExplSyntaxOff

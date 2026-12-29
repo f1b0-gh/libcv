@@ -1,0 +1,21 @@
+\newcommand{\cvtitle}{{\fontsize{26}{30}\selectfont\bfseries\color{primary}\cvname\par}}
+\newcommand{\cvrole}[1]{{\small\color{black!75}#1\par}}
+\let\cvsummary\cvrole
+\let\cvcontact\cvrole
+\newcommand{\cvheaderend}{\textcolor{accent}{\rule{\linewidth}{.8pt}}\par}
+\setlist{leftmargin=1.45em,topsep=2pt,itemsep=1pt,parsep=0pt,partopsep=0pt}
+\setlist[itemize]{label=\textcolor{accent}{\textbullet}}
+\newcommand{\cvsection}[1]{%
+  \par\Needspace{5\baselineskip}\vspace{5pt}%
+  {\large\bfseries\color{primary}\textcolor{accent}{\rule[-2pt]{3pt}{12pt}}\hspace{6pt}#1\par}\nopagebreak}
+\newcommand{\cvtopic}[1]{%
+  \par\Needspace{3\baselineskip}\vspace{5pt}%
+  {\bfseries\color{primary}#1\par}\nopagebreak}
+\newcommand{\cventry}[3]{%
+  \par\Needspace{3\baselineskip}\vspace{2pt}%
+  \colorbox{primary}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+    \small\raggedright\color{white}\textbf{#1}#2\hfill #3\strut}}%
+  \par\nopagebreak}
+\newcommand{\cvtag}[1]{%
+  \begingroup\setlength{\fboxsep}{2pt}%
+  \colorbox{primary!8}{\footnotesize\color{primary}\strut #1}\endgroup}
