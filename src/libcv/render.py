@@ -41,7 +41,7 @@ def _keep_heading(section: Section) -> bool:
 
 
 def _metadata(entry: Entry, markup: Markup) -> str:
-    """Organization, first detail (typically a city), further details and dates."""
+    """Organization, first detail (typically a city) and further details."""
     location = ", ".join(
         markup.inline(s) for s in (entry.organization, *entry.details[:1]) if s
     )
@@ -135,6 +135,8 @@ def render_latex(
         ]
         for index, entry in enumerate(section.entries):
             block = _latex_entry(entry, layout)
+            if layout == "modern" and (index > 0 or section.body):
+                block.insert(0, r"\cventrysep")
             if index == 0 and _keep_heading(section):
                 block = content + block
                 content = []

@@ -184,9 +184,9 @@ one heading, in order of first appearance, with section text above the entries.
 **Keep a root index to exclude drafts.** The Python reader selects direct
 local Markdown links from [index.md](../examples/okf/index.md) in order,
 counting each target once. It accepts relative and bundle-root paths and
-skips external links, hidden paths, symlinks, reserved files
-and untyped notes. Without an index it scans the directory tree and includes
-all recognized documents in sorted path order.
+skips external links, hidden paths, symlinks and reserved files. It warns if
+a linked document has no `type`. Without an index it scans the directory tree
+in sorted path order and silently skips untyped notes.
 
 Missing local Markdown files, unknown document types and unsupported
 `x-cv-*` fields produce warnings. To stop before writing a partial CV,
@@ -210,9 +210,11 @@ directory. Use the default Python reader for a single file.
 
 ### GitHub Pages demo
 
-`nix build .#demo` uses Astrok with strict checks and the modern layout.
+`nix build .#demo` builds the [live demo](https://f1b0-gh.github.io/libcv/)
+using Astrok with strict checks and the modern layout.
 The output contains only `index.html` and `cv.pdf` for [the public bundle](../examples/okf).
-The CI workflow checks this build on pushes and pull requests. To publish,
+The download link appears only in the demo's screen view.
+CI checks the demo on pull requests and pushes to `main`. To publish,
 choose GitHub Actions as the Pages source, then run the CI workflow manually
 on `main`. The workflow uploads only these two files.
 

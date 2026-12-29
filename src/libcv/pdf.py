@@ -47,6 +47,10 @@ def _compile(directory: Path) -> bytes:
             (line for line in log.splitlines() if line.startswith("! ")),
             "inspect the .tex output",
         )
+        if message.startswith("! LaTeX Error: Unicode character"):
+            message += (
+                ". Try --engine weasyprint with a font that supports this character."
+            )
         raise BuildError(f"pdflatex failed: {message}") from exc
     output = directory / "cv.pdf"
     if not output.is_file():

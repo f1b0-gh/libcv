@@ -93,6 +93,21 @@ def test_modern_layout_separates_role_metadata_skills_and_results():
     assert r"\textbf{Temps de recherche" in render_latex(cv)
 
 
+def test_modern_entry_spacing_only_follows_content():
+    work = Section(
+        "Work",
+        entries=(Entry("Analyst", dates="2024"), Entry("Research")),
+    )
+    study = Section("Study", entries=(Entry("Math", keep_together=False),))
+    talks = Section("Talks", "Selected", entries=(Entry("Maps", dates="2025"),))
+    cv = CV("Sam", sections=(work, study, talks))
+    tex = render_latex(cv, layout="modern").split(r"\begin{document}")[1]
+    assert tex.count(r"\cventrysep") == 2
+    assert "\\cventrysep\n\\cvtopic{Research}" in tex
+    assert "\\cventrysep\n\\cventry{Maps}" in tex
+    assert r"\cventrysep" not in render_latex(cv)
+
+
 def test_modern_layout_escapes_contents_and_keeps_regular_markdown():
     cv = parse_markdown(
         "# Sam\n**Engineer**\n\n## Work\n\nA · B\n\n"

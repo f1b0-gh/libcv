@@ -48,6 +48,7 @@ def test_modern_cli_layout_and_color_override(tmp_path, capsys):
         == 0
     )
     html = output.read_text()
+    assert "Download PDF" not in html
     assert "#AB6543" in html and "#20252B" in html
     assert "<mark>34 routes</mark>" in html
     assert "Transit Atlas, Lyon · Team of 4</div>" in html
@@ -110,6 +111,18 @@ def test_failure_cleans_and_preserves_previous_output(
         and "pdflatex" in diagnostic.err
         and "PRIVATE" not in diagnostic.err
     )
+
+
+def test_pdflatex_unicode_error_suggests_weasyprint(tmp_path, capsys, monkeypatch):
+    def fail(*args, **kwargs):
+        log = "! LaTeX Error: Unicode character П (U+041F)\nPRIVATE"
+        raise subprocess.CalledProcessError(1, ["pdflatex"], log.encode())
+
+    monkeypatch.setattr(subprocess, "run", fail)
+    assert main([str(BUNDLE), "-o", str(tmp_path / "cv.pdf")]) == 1
+    message = capsys.readouterr().err
+    assert "U+041F" in message and "--engine weasyprint" in message
+    assert "PRIVATE" not in message
 
 
 @pytest.mark.skipif(not shutil.which("pdflatex"), reason="requires TeX Live")
@@ -233,9 +246,12 @@ def test_oversized_job_can_span_pages(printed_pages):
     assert sum(page.count("Built tools") for page in pages) == 115
 
 
-def test_cli_strict_failure_keeps_previous_file(tmp_path, capsys):
+@pytest.mark.parametrize("content", [None, "---\ntpye: Entry\n---\n# Analyst"])
+def test_cli_strict_failure_keeps_previous_file(tmp_path, capsys, content):
     (tmp_path / "index.md").write_text("# CV\n- [CV](cv.md)\n- [Lost](lost.md)")
     (tmp_path / "cv.md").write_text("---\ntype: CV\ntitle: Lee\n---")
+    if content is not None:
+        (tmp_path / "lost.md").write_text(content)
     output = tmp_path / "cv.html"
     output.write_text("original")
     args = [str(tmp_path), "-o", str(output)]

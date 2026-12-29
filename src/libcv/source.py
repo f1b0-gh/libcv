@@ -2,7 +2,7 @@
 
 import re
 import warnings
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import replace
 from itertools import chain
 from pathlib import Path
@@ -192,11 +192,7 @@ def _unindexed(root: Path) -> Iterator[Path]:
         yield from (folder / f for f in filenames if f.endswith(".md"))
 
 
-def _concepts(root: Path, report: _Report) -> Iterator[Path]:
-    index = root / "index.md"
-    if index.is_symlink():
-        raise ValueError("Expected a regular index.md")
-    paths = _index_paths(index) if index.is_file() else sorted(_unindexed(root))
+def _concepts(root: Path, paths: Iterable[Path], report: _Report) -> Iterator[Path]:
     seen = set()
     for path in paths:
         if path.suffix != ".md" or path.name in _RESERVED:
@@ -270,12 +266,19 @@ def _grouped(sections: tuple[Section, ...]) -> tuple[Section, ...]:
 def _documents(
     root: Path, report: _Report
 ) -> Iterator[tuple[Path, dict[str, object], str]]:
-    for path in _concepts(root, report):
+    index = root / "index.md"
+    if index.is_symlink():
+        raise ValueError("Expected a regular index.md")
+    indexed = index.is_file()
+    paths = _index_paths(index) if indexed else sorted(_unindexed(root))
+    for path in _concepts(root, paths, report):
+        relative = path.relative_to(root)
         try:
             meta, body = _document(path.read_text(encoding="utf-8"))
         except ValueError as exc:
-            raise ValueError(f"{path.relative_to(root)}: {exc}") from exc
-        yield path.relative_to(root), meta, body
+            raise ValueError(f"{relative}: {exc}") from exc
+        if indexed or "type" in meta:
+            yield relative, meta, body
 
 
 def _assemble(
@@ -286,8 +289,8 @@ def _assemble(
     for path, meta, body in documents:
         kind = meta.get("type")
         if not isinstance(kind, str) or kind not in _FIELDS:
-            if "type" in meta:
-                report(f"{path}: unknown type, expected CV, Section or Entry")
+            issue = "unknown" if "type" in meta else "missing"
+            report(f"{path}: {issue} type, expected CV, Section or Entry")
             continue
         for key in meta:
             if (
