@@ -23,6 +23,8 @@ _TEX = str.maketrans(
         "^": r"\textasciicircum{}",
         "~": r"\textasciitilde{}",
         "€": r"\texteuro{}",
+        "≥": r"\ensuremath{\geq}",
+        "≤": r"\ensuremath{\leq}",
         "·": r"\textperiodcentered{}",
         "\u202f": r"\,",
     }
@@ -74,18 +76,23 @@ class Markup:
         return start + content + end
 
     def _tags(self, text: str) -> str | None:
-        row = text.removesuffix(" {.tags}")
-        labelled = re.fullmatch(r"(\*\*[^*\n]+:\*\*)\s+(.+ · .+)", row)
-        if labelled:
-            label, row = self.inline(labelled[1]) + " ", labelled[2]
-        elif row != text:
-            label = ""
-        else:
+        if not text.endswith(" {.tags}"):
             return None
-        tags = " ".join(
-            self.wrap("tag", self.inline(item.strip()))
-            for item in re.split(r"\s+·\s+", row)
-        )
+        row = text.removesuffix(" {.tags}")
+        label = ""
+        if match := re.match(r"(\*\*[^*\n]+:\*\*)\s+", row):
+            label, row = self.inline(match[1]) + " ", row[match.end() :]
+        # Split only plain text, so dots in links, code and emphasis stay intact.
+        inline = SyntaxTreeNode(_md.parseInline(row)).children[0]
+        items = [""]
+        for child in inline.children:
+            if child.type == "text":
+                first, *rest = re.split(r"\s+·\s+", child.content)
+                items[-1] += self.escape(first)
+                items.extend(self.escape(part) for part in rest)
+            else:
+                items[-1] += self._render(child)
+        tags = " ".join(self.wrap("tag", item.strip()) for item in items)
         return self.wrap("paragraph", label + tags)
 
     def _render(self, node: SyntaxTreeNode, mark_results: bool = False) -> str:

@@ -1,7 +1,8 @@
 """Read a single CV document or the libcv subset of an OKF bundle."""
 
 import re
-from collections.abc import Iterator
+import warnings
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from itertools import chain
 from pathlib import Path
@@ -15,6 +16,18 @@ from .model import CV, Entry, Section
 
 _md = MarkdownIt("commonmark", {"html": False})
 _RESERVED = {"index.md", "log.md"}
+_FIELDS = {
+    "CV": set(),
+    "Section": {"x-cv-page-break-before", "x-cv-keep-together"},
+    "Entry": {
+        "x-cv-section",
+        "x-cv-organization",
+        "x-cv-dates",
+        "x-cv-details",
+        "x-cv-keep-together",
+    },
+}
+_Report = Callable[[str], None]
 
 
 class _Loader(yaml.SafeLoader):
@@ -37,9 +50,10 @@ _Loader.add_implicit_resolver(
 
 
 def _document(text: str) -> tuple[dict[str, object], str]:
-    lines = text.splitlines()
+    # Use the same physical lines for Markdown's token maps and our slices.
+    lines = text.removeprefix("\ufeff").splitlines()
     if not lines or lines[0] != "---":
-        return {}, text
+        return {}, "\n".join(lines)
     try:
         end = lines.index("---", 1)
     except ValueError as exc:
@@ -47,7 +61,9 @@ def _document(text: str) -> tuple[dict[str, object], str]:
     try:
         data = yaml.load("\n".join(lines[1:end]), Loader=_Loader)
     except yaml.YAMLError as exc:
-        raise ValueError("Invalid YAML frontmatter") from exc
+        mark = getattr(exc, "problem_mark", None)
+        location = f" at line {mark.line + 2}" if mark is not None else ""
+        raise ValueError(f"Invalid YAML frontmatter{location}") from exc
     if isinstance(data, dict):
         return data, "\n".join(lines[end + 1 :])
     raise ValueError("Frontmatter must be a YAML mapping")
@@ -71,7 +87,7 @@ def _flag(meta: dict[str, object], key: str, default: bool) -> bool:
 
 def _parts(body: str) -> Iterator[tuple[str, str, str]]:
     """Split at top-level headings only. Keep lists and quotations intact."""
-    lines = body.splitlines()
+    lines = body.split("\n")
     tokens = _md.parse(body)
     tag = title = ""
     start = 0
@@ -141,18 +157,18 @@ def _split(body: str, title: str) -> tuple[str, str, Iterator[tuple[str, str, st
     return title, intro, parts
 
 
-def _parse(body: str, name: str) -> CV:
-    name, intro, parts = _split(body, name)
+def _parse(body: str, meta: dict[str, object]) -> CV:
+    name, intro, parts = _split(body, _field(meta, "title"))
     if not name:
         raise ValueError("Provide a # Name heading or a title in frontmatter")
     header = tuple(line.strip() for line in intro.splitlines() if line.strip())
-    return CV(name, header, _sections(parts))
+    return CV(name, header, _sections(parts), lang=_field(meta, "lang", "en"))
 
 
 def parse_markdown(text: str) -> CV:
     """Parse UTF-8 Markdown content, with optional YAML frontmatter."""
     meta, body = _document(text)
-    return _parse(body, _field(meta, "title"))
+    return _parse(body, meta)
 
 
 def _index_paths(index: Path) -> Iterator[Path]:
@@ -176,7 +192,7 @@ def _unindexed(root: Path) -> Iterator[Path]:
         yield from (folder / f for f in filenames if f.endswith(".md"))
 
 
-def _concepts(root: Path) -> Iterator[Path]:
+def _concepts(root: Path, report: _Report) -> Iterator[Path]:
     index = root / "index.md"
     if index.is_symlink():
         raise ValueError("Expected a regular index.md")
@@ -193,9 +209,11 @@ def _concepts(root: Path) -> Iterator[Path]:
             (root / p).is_symlink() for p in (*reversed(relative.parents), relative)
         ):
             continue
+        seen.add(path)
         if path.is_file():
-            seen.add(path)
             yield path
+        else:
+            report(f"index.md: missing Markdown file {relative}")
 
 
 def _section_document(
@@ -249,8 +267,10 @@ def _grouped(sections: tuple[Section, ...]) -> tuple[Section, ...]:
     return tuple(groups.values())
 
 
-def _documents(root: Path) -> Iterator[tuple[Path, dict[str, object], str]]:
-    for path in _concepts(root):
+def _documents(
+    root: Path, report: _Report
+) -> Iterator[tuple[Path, dict[str, object], str]]:
+    for path in _concepts(root, report):
         try:
             meta, body = _document(path.read_text(encoding="utf-8"))
         except ValueError as exc:
@@ -258,16 +278,30 @@ def _documents(root: Path) -> Iterator[tuple[Path, dict[str, object], str]]:
         yield path.relative_to(root), meta, body
 
 
-def _assemble(documents: Iterator[tuple[Path, dict[str, object], str]]) -> CV:
+def _assemble(
+    documents: Iterator[tuple[Path, dict[str, object], str]], report: _Report
+) -> CV:
     cv = None
     sections: list[Section] = []
     for path, meta, body in documents:
+        kind = meta.get("type")
+        if not isinstance(kind, str) or kind not in _FIELDS:
+            if "type" in meta:
+                report(f"{path}: unknown type, expected CV, Section or Entry")
+            continue
+        for key in meta:
+            if (
+                isinstance(key, str)
+                and key.startswith("x-cv-")
+                and key not in _FIELDS[kind]
+            ):
+                report(f"{path}: unsupported {kind} field {key}")
         try:
-            match meta.get("type"):
+            match kind:
                 case "CV":
                     if cv is not None:
                         raise ValueError("Select exactly one CV document")
-                    cv = _parse(body, _field(meta, "title"))
+                    cv = _parse(body, meta)
                 case "Section":
                     sections.extend(
                         _section_document(meta, _field(meta, "title", path.stem), body)
@@ -284,9 +318,18 @@ def _assemble(documents: Iterator[tuple[Path, dict[str, object], str]]) -> CV:
 
 
 def load_cv(
-    source: str | Path, *, reader: Literal["python", "astrok"] = "python"
+    source: str | Path,
+    *,
+    reader: Literal["python", "astrok"] = "python",
+    strict: bool = False,
 ) -> CV:
     """Read a Markdown file, OKF bundle directory or root index.md."""
+
+    def report(message: str) -> None:
+        if strict:
+            raise ValueError(message)
+        warnings.warn(message, stacklevel=2)
+
     path = Path(source)
     if reader not in ("python", "astrok"):
         raise ValueError(f"Unknown CV reader: {reader}")
@@ -299,7 +342,7 @@ def load_cv(
 
         if not path.is_dir():
             raise ValueError("Astrok expects an OKF directory or its index.md")
-        return _assemble(documents(path.resolve()))
+        return _assemble(documents(path.resolve(), report), report)
     if path.is_dir():
-        return _assemble(_documents(path.resolve()))
+        return _assemble(_documents(path.resolve(), report), report)
     return parse_markdown(path.read_text(encoding="utf-8"))

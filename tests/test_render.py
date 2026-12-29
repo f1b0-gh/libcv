@@ -21,7 +21,7 @@ def test_french_document():
     tex = render_latex(cv)
     assert tex.count(r"\cventry{") == 7
     assert tex.count(r"\begin{cvhighlight}") == 3
-    assert tex.partition(r"\cventry{")[0].count(r"\cvtag{") == 6
+    assert r"\textbf{Compétences clés :}" in tex
     assert r"18 \%" in tex
     assert r"Recherche \& design" in tex
     assert "Université Grenoble Alpes" in tex
@@ -77,19 +77,20 @@ def test_modern_layout_separates_role_metadata_skills_and_results():
     cv = load_cv(ROOT / "examples/modern-fr.md")
     preview = render_html(cv, layout="modern")
     tex = render_latex(cv, layout="modern")
-    assert preview.count('<span class="tag">') == tex.count(r"\cvtag{") == 9
-    assert "{.tags}" not in preview + tex
-    assert "<h3>Data Scientist</h3>" in preview
-    assert "Compagnie d’assurance, Lyon · 2023 à aujourd’hui" in preview
+    assert '<span class="tag">' not in preview
+    assert "<strong>Développement</strong>" in preview
+    assert '<span class="dates">2023 à aujourd’hui</span></h3>' in preview
+    assert '<div class="details">Compagnie d’assurance, Lyon</div>' in preview
     assert (
-        r"Compagnie d’assurance, Lyon \textperiodcentered{} 2023 à aujourd’hui" in tex
+        r"\cventry{Data Scientist}{2023 à aujourd’hui}{Compagnie d’assurance, Lyon}"
+        in tex
     )
     assert "<mark>Temps de recherche d’une clause divisé par 3</mark>" in preview
-    assert r"\cvmark{82 \% des demandes" in tex
+    assert preview.count("<mark>") == tex.count(r"\cvmark{") == 2
     assert render_html(cv) == render_html(cv, layout="classic")
     assert render_latex(cv) == render_latex(cv, layout="classic")
     assert "<mark>" not in render_html(cv)
-    assert r"\textbf{82 \% des demandes" in render_latex(cv)
+    assert r"\textbf{Temps de recherche" in render_latex(cv)
 
 
 def test_modern_layout_escapes_contents_and_keeps_regular_markdown():
@@ -106,7 +107,8 @@ def test_modern_layout_escapes_contents_and_keeps_regular_markdown():
     assert r"\definecolor{accent}{HTML}{CAB123}" in tex
     assert "<p>A · B</p>" in preview
     assert '<span class="tag">C&amp;Q</span>' in preview
-    assert "A &lt; B, &lt;Paris&gt; · 50 % · 2024" in preview
+    assert "A &lt; B, &lt;Paris&gt; · 50 %</div>" in preview
+    assert '<span class="dates">2024</span>' in preview
     assert (
         "<strong>Engineer</strong>" in preview and "<strong>Intro</strong>" in preview
     )
@@ -147,3 +149,31 @@ def test_placement_wraps_only_selected_blocks():
     assert tex.count(r"\begin{cvkeep}") == tex.count(r"\end{cvkeep}") == 2
     assert "\\newpage\n\\begin{cvkeep}" in tex
     assert "\\end{cvkeep}\n\\cvtopic{Developer}\n\\end{cvkeep}" in tex
+
+
+def test_tags_are_explicit_and_never_split_links_or_code():
+    cv = parse_markdown(
+        "# Sam\n## Work\n**Note:** I led A · B\n\n"
+        "**Tools:** [A · B](https://example.org) · `C · D` {.tags}"
+    )
+    html = render_html(cv)
+    tex = render_latex(cv)
+    assert "<strong>Note:</strong> I led A · B" in html
+    assert html.count('<span class="tag">') == tex.count(r"\cvtag{") == 2
+    assert '<a href="https://example.org">A · B</a>' in html
+    assert "<code>C · D</code>" in html
+    assert r"\href{https://example.org}{A \textperiodcentered{} B}" in tex
+
+
+def test_language_metadata_and_accent():
+    cv = parse_markdown("---\nlang: fr-CA\n---\n# Léo & Camille\n## Expertise\n≥ 100")
+    html = render_html(cv, theme=Theme(accent="000000"))
+    assert '<html lang="fr-CA">' in html
+    assert '<meta name="author" content="Léo &amp; Camille">' in html
+    assert ".org { color: #737373;" in html
+    tex = render_latex(cv)
+    assert r"\usepackage[french]{babel}" in tex
+    assert r"pdflang={fr-CA}" in tex
+    assert r"\ensuremath{\geq}" in tex
+    with pytest.raises(ValueError, match="language"):
+        CV("Sam", lang='en" onclick="oops')

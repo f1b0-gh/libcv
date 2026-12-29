@@ -18,6 +18,10 @@ def _layout(extension: str, layout: Layout, theme: Theme | None) -> str:
         files("libcv").joinpath(f"{name}.{extension}").read_text(encoding="utf-8")
         for name in ("layout", layout)
     )
+    if "@ORG@" in template:
+        # Match the classic TeX heading's accent!55!white.
+        tint = bytes(round(0.55 * c + 0.45 * 255) for c in bytes.fromhex(theme.accent))
+        template = template.replace("@ORG@", tint.hex())
     return template.replace("@PRIMARY@", theme.primary).replace(
         "@ACCENT@", theme.accent
     )
@@ -41,7 +45,7 @@ def _metadata(entry: Entry, markup: Markup) -> str:
     location = ", ".join(
         markup.inline(s) for s in (entry.organization, *entry.details[:1]) if s
     )
-    rest = [markup.inline(s) for s in (*entry.details[1:], entry.dates) if s]
+    rest = [markup.inline(s) for s in entry.details[1:] if s]
     return markup.escape(" · ").join(filter(None, [location, *rest]))
 
 
@@ -51,7 +55,10 @@ def _latex_entry(entry: Entry, layout: Layout) -> list[str]:
     if entry.is_topic:
         return [rf"\cvtopic{{{title}}}", body]
     if layout == "modern":
-        return [rf"\cventry{{{title}}}{{{_metadata(entry, latex)}}}", body]
+        return [
+            rf"\cventry{{{title}}}{{{latex.inline(entry.dates)}}}{{{_metadata(entry, latex)}}}",
+            body,
+        ]
     org = ""
     if entry.organization:
         org = (
@@ -83,9 +90,17 @@ def render_latex(
     photo: str | Path | None = None,
 ) -> str:
     """Generate a full document. The optional portrait path is relative to TeX's working directory."""
+    language = ""
+    if cv.lang.split("-")[0].lower() == "fr":
+        language = (
+            r"\usepackage[french]{babel}"
+            + "\n"
+            + r"\frenchsetup{StandardLists=true,AutoSpacePunctuation=false}"
+        )
     lines = [
-        _layout("tex", layout, theme),
+        _layout("tex", layout, theme).replace("@LANGUAGE@", language),
         rf"\newcommand{{\cvname}}{{{tex_escape(cv.name)}}}",
+        rf"\hypersetup{{pdftitle={{\cvname}},pdfauthor={{\cvname}},pdflang={{{cv.lang}}}}}",
         r"\begin{document}",
         r"\color{black!90}",
     ]
@@ -145,7 +160,8 @@ def render_html(
 ) -> str:
     """Generate a self-contained HTML preview, with print styles for A4."""
     lines = [
-        '<!doctype html><html><head><meta charset="utf-8">',
+        f'<!doctype html><html lang="{cv.lang}"><head><meta charset="utf-8">',
+        f'<meta name="author" content="{escape(cv.name)}">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         f"<title>{escape(cv.name)}</title>",
         "<style>" + _layout("css", layout, theme) + "</style></head><body><header>",
@@ -192,11 +208,14 @@ def _html_heading(entry: Entry, layout: Layout) -> str:
     title = html.inline(entry.title)
     if entry.is_topic:
         return f'<h3 class="topic">{title}</h3>'
-    if layout == "modern":
-        return f'<h3>{title}</h3>\n<div class="details">{_metadata(entry, html)}</div>'
     dates = (
         f'<span class="dates">{html.inline(entry.dates)}</span>' if entry.dates else ""
     )
+    if layout == "modern":
+        heading = f"<h3><span>{title}</span>{dates}</h3>"
+        if metadata := _metadata(entry, html):
+            heading += f'\n<div class="details">{metadata}</div>'
+        return heading
     org = (
         f' <span class="org">{html.inline(entry.organization)}</span>'
         if entry.organization

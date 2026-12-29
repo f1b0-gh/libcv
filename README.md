@@ -7,20 +7,23 @@ Write your CV in [one file](examples/cv-fr.md), or keep each job in a
 separate file and [choose which jobs to include](examples/okf/index.md)
 for each application.
 
-## Build the example
+## Preview a CV
 
-From the repository root, build a PDF with [Nix flakes](docs/reference.md#nix-setup).
-The first run downloads the tools, including TeX Live.
+With [uv](https://docs.astral.sh/uv/), Git and a [Markdown CV](#write-your-own-cv)
+saved as `cv.md`, build an HTML preview without cloning the repository.
 
 ```sh
-nix run . -- examples/okf -o build/camille.pdf
+uvx --from git+https://github.com/f1b0-gh/libcv.git libcv cv.md --layout modern -o cv.html
 ```
 
-For an HTML preview, you only need [uv](https://docs.astral.sh/uv/) and
-Python 3.12 or newer.
+## Build the example
+
+From the repository root, use uv for HTML or [Nix flakes](docs/reference.md#nix-setup)
+for PDF. The first Nix run downloads TeX Live.
 
 ```sh
 uv run --locked libcv examples/okf -o build/camille.html
+nix run . -- examples/okf -o build/camille.pdf
 ```
 
 Open either file. Under **Experience**, Camille's job at Transit Atlas
@@ -29,18 +32,18 @@ and rerun the command to reverse the order.
 
 ## Choose a layout
 
-The default `classic` layout uses colored job headings. For a quieter page
-with outlined skills and highlighted results, try [the modern layout](docs/modern-fr.png).
+The default `classic` layout uses colored job headings. The [modern layout](docs/modern-fr.png)
+aligns dates on the right and highlights results in the job description.
 
 ```sh
 uv run --locked libcv examples/modern-fr.md --layout modern -o build/modern-fr.html
 nix run . -- examples/modern-fr.md --layout modern -o build/modern-fr.pdf
 ```
 
-In [Camille Martin’s CV](examples/modern-fr.md), each line ending in
-`{.tags}` groups skills into a row. Bold phrases in bullets pick out
-results, such as the drop in search time. You can [switch layouts](docs/reference.md#layouts)
-without editing the CV.
+In [Camille Martin’s CV](examples/modern-fr.md), skills are grouped by field.
+One bold phrase per job draws attention to a result, such as the drop in
+search time. You can [switch layouts](docs/reference.md#layouts) without
+editing the CV.
 
 ## Write your own CV
 
@@ -96,7 +99,9 @@ Path("cv.html").write_text(render_html(cv), encoding="utf-8")
 
 - `nix develop` provides Python, uv, Node.js 24 and the PDF tools.
 - `nix build` creates `./result/bin/libcv`.
-- `nix flake check` runs the tests with both PDF engines and the Astrok reader.
+- `nix build .#demo` turns [the OKF example](examples/okf) into
+  `result/index.html` and `result/cv.pdf` with Astrok and the modern layout.
+- `nix flake check` builds the demo and tests both PDF engines and readers.
 
 See the [reference](docs/reference.md) for Markdown syntax, Astrok,
 the Python API and [checks with uv](docs/reference.md#development).

@@ -83,8 +83,14 @@ def render_pdf(
             if name.startswith("cv-keep-")
         )
         split = [f"#{name}" for name, count in counts.items() if count > 1]
-        if split:
-            css = ", ".join(split) + " { break-inside: auto !important; }"
+        # A browser can't test the total page count in a page selector.
+        # Restore the first footer here only for multi-page PDFs.
+        if len(document.pages) > 1:
+            css = (
+                "@page :first { @bottom-center { content: var(--footer) !important; } }"
+            )
+            if split:
+                css += ", ".join(split) + " { break-inside: auto !important; }"
             return source.write_pdf(stylesheets=[weasyprint.CSS(string=css)])
         return document.write_pdf()
     if engine != "pdflatex":

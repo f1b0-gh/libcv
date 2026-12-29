@@ -1,3 +1,7 @@
+---
+lang: fr
+---
+
 # Camille Laurent
 **Designer d’information**
 Lyon, France

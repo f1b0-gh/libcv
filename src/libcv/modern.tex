@@ -1,26 +1,30 @@
 \definecolor{muted}{HTML}{5F666E}
-\AtBeginDocument{\raggedright\fontsize{12.7}{18}\selectfont}
-\setlist{leftmargin=1.1em,topsep=4pt,itemsep=6pt,parsep=0pt,partopsep=0pt}
+\AtBeginDocument{\raggedright\fontsize{10.5}{14}\selectfont}
+\setlist{leftmargin=1.1em,topsep=3pt,itemsep=3pt,parsep=0pt,partopsep=0pt}
 \setlist[itemize]{label=\textcolor{primary}{\textbullet}}
 \newcommand{\cvtitle}{{\fontsize{26}{30}\selectfont\bfseries\color{primary}\cvname\par}}
 \newcommand{\cvrole}[1]{\vspace{2pt}{\fontsize{17}{21}\selectfont\bfseries\color{primary}#1\par}}
 \newcommand{\cvsummary}[1]{#1\par}
-\newcommand{\cvcontact}[1]{{\fontsize{11.5}{16}\selectfont\color{muted}#1\par}}
+\newcommand{\cvcontact}[1]{{\fontsize{10}{13}\selectfont\color{muted}#1\par}}
 \newcommand{\cvheaderend}{\par}
 \newcommand{\cvsection}[1]{%
-  \par\Needspace{5\baselineskip}\vspace{17pt}%
-  {\fontsize{11.5}{15}\selectfont\bfseries\color{primary}%
+  \par\Needspace{5\baselineskip}\vspace{13pt}%
+  {\fontsize{10}{13}\selectfont\bfseries\color{primary}%
    \letterspacefont\tracked=\font 95\tracked\MakeUppercase{#1}\par
    \nobreak\vskip 5pt\hrule height 1pt}%
-  \nobreak\vskip 6pt\nopagebreak}
-\newcommand{\cvtopic}[1]{%
-  \par\Needspace{3\baselineskip}\vspace{8pt}%
-  {\fontsize{14}{17}\selectfont\bfseries\color{primary}#1\par}\nopagebreak}
-\newcommand{\cventry}[2]{\cvtopic{#1}\cvcontact{#2}\nopagebreak}
+  \nobreak\vskip 3pt\nopagebreak}
+\newcommand{\cvjobtitle}[1]{{\fontsize{12}{15}\selectfont\bfseries\color{primary}#1\par}}
+\newcommand{\cvtopic}[1]{\cventry{#1}{}{}}
+\newcommand{\cventry}[3]{%
+  \par\Needspace{3\baselineskip}\vspace{10pt}%
+  \IfBlankTF{#2}{\cvjobtitle{#1}}{%
+    \parbox[t]{.66\linewidth}{\raggedright\cvjobtitle{#1}}\hfill
+    \parbox[t]{.32\linewidth}{\raggedleft\fontsize{10}{15}\selectfont\color{muted}#2\par}\par}%
+  \nopagebreak\IfBlankF{#3}{\cvcontact{#3}\nopagebreak}}
 \newcommand{\cvtag}[1]{%
   \begingroup\setlength{\fboxrule}{.65pt}\setlength{\fboxsep}{2.8pt}%
-  \fontsize{12}{15}\selectfont\color{primary}%
-  \rule[-11pt]{0pt}{25pt}%
+  \fontsize{10}{12}\selectfont\color{primary}%
+  \rule[-10pt]{0pt}{22pt}%
   \fcolorbox{primary!23}{white}{\hspace{5pt}\strut #1\hspace{5pt}}%
   \endgroup\hspace{3pt}}
 % Paint the spaces with breakable glue so a marked result can span lines.

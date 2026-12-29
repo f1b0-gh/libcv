@@ -2,13 +2,14 @@
 
 import json
 import subprocess
-import warnings
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from importlib.resources import files
 from pathlib import Path
 
 
-def documents(root: Path) -> Iterator[tuple[Path, dict[str, object], str]]:
+def documents(
+    root: Path, report: Callable[[str], None]
+) -> Iterator[tuple[Path, dict[str, object], str]]:
     # Reading the module on stdin makes Node resolve @astrokjs/okf from the
     # caller's npm project, even when libcv was installed in a Python environment.
     script = files("libcv").joinpath("astrok.mjs").read_bytes()
@@ -34,6 +35,6 @@ def documents(root: Path) -> Iterator[tuple[Path, dict[str, object], str]]:
         ) from exc
     payload = json.loads(result.stdout)
     for message in payload["warnings"]:
-        warnings.warn(f"Astrok: {message}", stacklevel=2)
+        report(f"Astrok: {message}")
     for path, metadata, body in payload["documents"]:
-        yield Path(path), metadata, body
+        yield Path(path), metadata, "\n".join(body.splitlines())

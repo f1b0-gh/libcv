@@ -20,16 +20,23 @@
             system:
             let
               pkgs = nixpkgs.legacyPackages.${system};
+              node = pkgs.nodejs_24;
             in
             {
-              inherit pkgs;
-              node = pkgs.nodejs_24;
+              inherit pkgs node;
+              modules = pkgs.importNpmLock.buildNodeModules {
+                npmRoot = ./.;
+                nodejs = node;
+                derivationArgs.npmInstallFlags = [ "--omit=optional" ];
+              };
               fonts = pkgs.makeFontsConf { fontDirectories = [ pkgs.liberation_ttf ]; };
               tex = pkgs.texlive.withPackages (
                 ps: with ps; [
                   scheme-basic
+                  babel-french
                   enumitem
                   helvetic
+                  hyphen-french
                   lastpage
                   mdframed
                   needspace
@@ -47,10 +54,19 @@
           pkgs,
           tex,
           fonts,
-          ...
+          node,
+          modules,
         }:
         {
           default = self.packages.${system}.libcv;
+          demo = pkgs.runCommand "libcv-astrok-demo" {
+            nativeBuildInputs = [ self.packages.${system}.libcv node ];
+          } ''
+            ln -s ${modules}/node_modules node_modules
+            mkdir -p "$out"
+            libcv ${./examples/okf} --reader astrok --strict --layout modern -o "$out/index.html"
+            libcv ${./examples/okf} --reader astrok --strict --layout modern -o "$out/cv.pdf"
+          '';
           libcv = pkgs.python3Packages.buildPythonPackage {
             pname = project.name;
             inherit (project) version;
@@ -97,16 +113,13 @@
           tex,
           fonts,
           node,
+          modules,
         }:
         let
           inherit (self.packages.${system}) libcv;
-          modules = pkgs.importNpmLock.buildNodeModules {
-            npmRoot = ./.;
-            nodejs = node;
-            derivationArgs.npmInstallFlags = [ "--omit=optional" ];
-          };
         in
         {
+          inherit (self.packages.${system}) demo;
           tests =
             pkgs.runCommand "libcv-tests"
               {
@@ -141,6 +154,7 @@
           tex,
           fonts,
           node,
+          ...
         }:
         let
           libraryPath = if pkgs.stdenv.isDarwin then "DYLD_FALLBACK_LIBRARY_PATH" else "LD_LIBRARY_PATH";

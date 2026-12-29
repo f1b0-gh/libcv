@@ -12,7 +12,8 @@ def test_french_markdown():
     original = source.read_bytes()
     cv = load_cv(source)
     profile, work, school, training = cv.sections
-    assert cv.name == original.decode().splitlines()[0][2:]
+    assert cv.name == "Camille Laurent"
+    assert cv.lang == "fr"
     assert len(cv.header) == 4
     assert "Compétences clés" in profile.body
     assert len(work.entries) == 5
@@ -97,7 +98,10 @@ def test_index_is_a_selection_of_local_concepts(tmp_path):
         "- [Traversal](%2e%2e/outside.md)\n- [Symlink](outside.md)\n"
         "- [Cycle](loop.md)\n- [Missing](missing.md)\n\n[past]: ./old.md\n"
     )
-    assert load_cv(index) == CV(
+    with pytest.warns(UserWarning) as issues:
+        cv = load_cv(index)
+    assert len(issues) == 2
+    assert cv == CV(
         "No", sections=(Section("Projects", "A report"), Section("Past", "Research"))
     )
 
@@ -221,3 +225,53 @@ def test_bundle_combines_section_placement_and_preserves_entry_override(tmp_path
     section.write_text(meta + "x-cv-keep-together: 1\n---\n")
     with pytest.raises(ValueError, match="work.md: x-cv-keep-together"):
         load_cv(tmp_path)
+
+
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\f", "\v", "\r", "\r\n"])
+def test_line_separators_preserve_heading_offsets(separator):
+    markdown = "# Lee\nRole\nLyon\n## Work\n### Designer\n**2021**\n\n- Maps"
+    assert parse_markdown(
+        markdown.replace("Role\n", "Role" + separator)
+    ) == parse_markdown(markdown)
+
+
+def test_bom_in_text_files_and_bundle_index(tmp_path):
+    text = "\ufeff# Sam\n## Work"
+    assert parse_markdown(text).name == "Sam"
+    cv = tmp_path / "cv.md"
+    cv.write_text("\ufeff---\ntitle: Sam\ntype: CV\n---\n## Work")
+    assert load_cv(cv) == parse_markdown(text)
+    (tmp_path / "index.md").write_text("\ufeff---\ntitle: CV\n---\n[CV](cv.md)")
+    assert load_cv(tmp_path) == parse_markdown(text)
+
+
+def test_yaml_errors_include_original_line_without_input():
+    with pytest.raises(ValueError, match="line 3") as error:
+        parse_markdown("---\ntitle: Lee\nprivate: ]SECRET\n---\n")
+    assert "SECRET" not in str(error.value)
+
+
+def test_bundle_warns_for_dropped_content_and_strict_rejects_it(tmp_path):
+    (tmp_path / "index.md").write_text(
+        "# Test\n- [Me](me.md)\n- [Missing](lost.md)\n- [Bad](job.md)\n- [Work](work.md)"
+    )
+    (tmp_path / "me.md").write_text("---\ntype: CV\ntitle: Lee\n---\n")
+    (tmp_path / "job.md").write_text("---\ntype: entry\n---\n")
+    (tmp_path / "work.md").write_text(
+        "---\ntype: Entry\nx-cv-section: Work\nx-cv-date: '2021'\nx-cv-page-break-before: true\n---\n"
+    )
+    with pytest.warns(UserWarning) as issues:
+        cv = load_cv(tmp_path)
+    assert cv.sections[0].entries[0].title == "work"
+    messages = [str(w.message) for w in issues]
+    assert len(messages) == 4
+    for target in ("lost.md", "job.md", "x-cv-date", "x-cv-page-break-before"):
+        assert any(target in message for message in messages)
+    with pytest.raises(ValueError, match="lost.md"):
+        load_cv(tmp_path, strict=True)
+    (tmp_path / "lost.md").write_text("---\ntype: Section\n---\n")
+    with pytest.raises(ValueError, match="job.md"):
+        load_cv(tmp_path, strict=True)
+    (tmp_path / "job.md").write_text("---\ntype: Section\n---\n")
+    with pytest.raises(ValueError, match="work.md.*x-cv-date"):
+        load_cv(tmp_path, strict=True)
