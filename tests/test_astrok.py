@@ -35,3 +35,17 @@ def test_astrok_selects_only_indexed_content(tmp_path):
     doc = render_html(cv)
     assert "<strong>Systems</strong>" in doc
     assert "PRIVATE" not in doc and "x-cv-" not in doc
+
+
+def test_astrok_reports_missing_links_and_unknown_types(tmp_path):
+    (tmp_path / "index.md").write_text(
+        "# Test\n- [CV](cv.md)\n- [Job](job.md)\n- [Missing](lost.md)\n"
+    )
+    (tmp_path / "cv.md").write_text("---\ntype: CV\ntitle: Pat\n---\n")
+    (tmp_path / "job.md").write_text("---\ntype: entry\n---\n")
+    with pytest.warns(UserWarning) as issues:
+        load_cv(tmp_path, reader="astrok")
+    assert any("lost.md" in str(issue.message) for issue in issues)
+    assert any("job.md" in str(issue.message) for issue in issues)
+    with pytest.raises(ValueError, match="lost.md"):
+        load_cv(tmp_path, reader="astrok", strict=True)

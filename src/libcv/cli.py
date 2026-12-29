@@ -2,9 +2,12 @@
 
 import argparse
 import os
+import stat
 import sys
+import warnings
+from dataclasses import replace
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import TemporaryDirectory
 
 from .model import LAYOUTS, Theme
 from .pdf import BuildError, render_pdf
@@ -14,10 +17,19 @@ from .source import load_cv
 
 def _write(output: Path, data: bytes) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=output.parent, delete_on_close=False) as tmp:
-        tmp.write(data)
-        tmp.close()
-        os.replace(tmp.name, output)
+    # A private directory keeps the staging file inaccessible until replacement.
+    # Creating it normally lets the OS apply the caller's umask to new outputs.
+    with TemporaryDirectory(dir=output.parent) as directory:
+        staged = Path(directory) / "output"
+        staged.write_bytes(data)
+        try:
+            mode = output.lstat().st_mode
+        except FileNotFoundError:
+            pass
+        else:
+            if stat.S_ISREG(mode):
+                staged.chmod(mode & 0o777)
+        os.replace(staged, output)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -32,6 +44,10 @@ def main(argv: list[str] | None = None) -> int:
         help="destination .tex, .html or .pdf (default: LaTeX on stdout)",
     )
     parser.add_argument("--photo", type=Path, help="JPEG or PNG portrait")
+    parser.add_argument("--lang", help="document language, e.g. en or fr-CA")
+    parser.add_argument(
+        "--strict", action="store_true", help="fail on OKF reader warnings"
+    )
     parser.add_argument(
         "--reader",
         choices=("python", "astrok"),
@@ -64,7 +80,12 @@ def main(argv: list[str] | None = None) -> int:
             args.primary if args.primary is not None else defaults.primary,
             args.accent if args.accent is not None else defaults.accent,
         )
-        cv = load_cv(args.source, reader=args.reader)
+        with warnings.catch_warnings(record=True) as issues:
+            cv = load_cv(args.source, reader=args.reader, strict=args.strict)
+        for issue in issues:
+            print(f"libcv: warning: {issue.message}", file=sys.stderr)
+        if args.lang is not None:
+            cv = replace(cv, lang=args.lang)
         photo = args.photo
         if photo and not photo.is_file():
             raise ValueError(f"Portrait not found: {photo}")

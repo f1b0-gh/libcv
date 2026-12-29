@@ -50,7 +50,8 @@ def test_modern_cli_layout_and_color_override(tmp_path, capsys):
     html = output.read_text()
     assert "#AB6543" in html and "#20252B" in html
     assert "<mark>34 routes</mark>" in html
-    assert "Transit Atlas, Lyon · Team of 4 · 2022 – present" in html
+    assert "Transit Atlas, Lyon · Team of 4</div>" in html
+    assert '<span class="dates">2022 – present</span>' in html
     assert main([str(BUNDLE), "--layout", "modern"]) == 0
     assert r"\cvmark{34 routes}" in capsys.readouterr().out
     with pytest.raises(SystemExit) as exc:
@@ -151,8 +152,8 @@ def test_modern_example_fits_and_results_are_searchable(printed_pages):
     markdown = (ROOT / "examples/modern-fr.md").read_text(encoding="utf-8")
     (page,) = printed_pages(markdown, layout="modern")
     text = " ".join(page.split())
-    assert "Camille Martin" in text
-    assert "Évaluation de LLM" in text
+    assert text.count("Camille Martin") == 1
+    assert "évaluation de LLM" in text
     assert "Compagnie d’assurance, Lyon" in text
     assert (
         "82 % des demandes orientées sans intervention, contre 55 % auparavant" in text
@@ -230,3 +231,62 @@ def test_oversized_job_can_span_pages(printed_pages):
     assert "Developer" in pages[0] and "Final highlight" in pages[-1]
     assert all("Built tools" in page for page in pages)
     assert sum(page.count("Built tools") for page in pages) == 115
+
+
+def test_cli_strict_failure_keeps_previous_file(tmp_path, capsys):
+    (tmp_path / "index.md").write_text("# CV\n- [CV](cv.md)\n- [Lost](lost.md)")
+    (tmp_path / "cv.md").write_text("---\ntype: CV\ntitle: Lee\n---")
+    output = tmp_path / "cv.html"
+    output.write_text("original")
+    args = [str(tmp_path), "-o", str(output)]
+    assert main([*args, "--strict"]) == 1
+    assert output.read_text() == "original"
+    assert "lost.md" in capsys.readouterr().err
+    assert main(args) == 0
+    assert "lost.md" in capsys.readouterr().err
+    assert "<h1>Lee</h1>" in output.read_text()
+
+
+def test_output_permissions_and_failed_replace(tmp_path, monkeypatch):
+    reference = tmp_path / "control"
+    reference.write_text("control")
+    output = tmp_path / "cv.html"
+    args = [str(BUNDLE), "-o", str(output)]
+    assert main(args) == 0
+    assert output.stat().st_mode == reference.stat().st_mode
+    output.chmod(0o640)
+    assert main(args) == 0
+    assert output.stat().st_mode & 0o777 == 0o640
+    output.write_text("previous")
+
+    def fail(*args):
+        raise OSError("replacement blocked")
+
+    monkeypatch.setattr("libcv.cli.os.replace", fail)
+    assert main(args) == 1
+    assert output.read_text() == "previous"
+    assert set(tmp_path.iterdir()) == {reference, output}
+
+
+def test_modern_long_title_no_date_and_page_count(printed_pages):
+    pages = printed_pages(
+        "# Sam\n## Work\n### Senior information designer for metropolitan transit networks "
+        "and accessible regional wayfinding · Studio\n**2020 – present** | Paris\n\n"
+        "- Designed maps\n\n### Consultant · Lab\n\n- Built tools\n\n"
+        "## Projects\n" + "- More details\n" * 50,
+        layout="modern",
+    )
+    assert len(pages) == 2
+    first, second = pages
+    for phrase in (
+        "Senior",
+        "wayfinding",
+        "2020",
+        "present",
+        "Paris",
+        "Consultant",
+        "Lab",
+    ):
+        assert phrase in first
+    assert "1/2" in "".join(first.split())
+    assert "2/2" in "".join(second.split())

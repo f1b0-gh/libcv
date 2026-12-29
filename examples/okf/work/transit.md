@@ -11,5 +11,5 @@ x-cv-details: [Lyon, Team of 4]
 - Built a Python workflow that produces the web map and printed timetables from the same route data.
 
 > **Night service pilot**
-> - Cut missed transfers by **18%** at the three busiest stops.
+> - Cut missed transfers by 18% at the three busiest stops.
 > - Published a large-print guide in French and English.

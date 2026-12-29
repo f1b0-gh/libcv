@@ -35,11 +35,21 @@ uv run --locked --extra weasyprint libcv examples/okf --engine weasyprint -o bui
 
 - **pdfLaTeX** runs twice in a temporary directory to resolve the page count.
   Outside the Nix shell, install TeX Live with the recommended fonts and
-  LaTeX extra packages. [layout.tex](../src/libcv/layout.tex) lists the
-  packages. The default fonts target Latin scripts.
+  LaTeX extra packages. For French, include Babel French and French
+  hyphenation patterns. The default fonts target Latin scripts. For other
+  scripts use WeasyPrint with fonts that cover the characters you need.
 - **WeasyPrint** uses the [HTML layout](../src/libcv/layout.css) and needs
   [native libraries](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html).
   Fonts and page breaks can differ from pdfLaTeX.
+
+Set `lang: fr` in the Markdown or OKF CV frontmatter, or use `--lang fr`
+to override it. The language defaults to `en`. HTML uses the language tag,
+and pdfLaTeX loads French hyphenation for `fr` and regional tags like `fr-CA`.
+Both engines use the name for the PDF title and author. One-page PDFs
+omit the footer. Browser printing omits it on the first page.
+
+New files follow the process umask. Replacing a regular file preserves
+its read, write and execute permissions.
 
 ## Layouts
 
@@ -56,7 +66,7 @@ Lyon · [camille@example.org](mailto:camille@example.org)
 
 ## Compétences
 
-Python · PyTorch · LangChain · RAG · Agents {.tags}
+**IA** — PyTorch, LangChain, RAG, agents
 
 ## Expériences
 
@@ -72,8 +82,8 @@ Python · PyTorch · LangChain · RAG · Agents {.tags}
 - End a standalone paragraph with ` {.tags}` to turn its middle-dot-separated
   items into tags in either layout. Separate groups with a blank line.
   Each group wraps as needed. Keep individual tags short for LaTeX.
-- Under each role, `modern` puts the organization and first detail (here,
-  Lyon) together, followed by any other details and the dates.
+- In `modern`, dates appear at the right of the job title or below it
+  on narrow screens. The organization and details appear underneath.
 - In lists, `modern` gives plain `**bold phrases**` a pale accent background
   that wraps with the text. Bold spans containing links, code or other
   formatting keep their usual styling. The `classic` layout keeps bold type.
@@ -94,8 +104,10 @@ See the [Markdown example](../README.md#write-your-own-cv) and the
   Put `**2018 – 2022** | Grenoble` directly below it for dates and details.
   Leave a blank line if the body starts with a bold paragraph instead.
   An entry with just a title and body gets a simple subheading.
-- Use `**Skills:** Cartography · Python · QGIS` for tags and a blockquote
-  for a highlighted project. Leave a blank line before a horizontal rule.
+- Use `**Skills:** Cartography · Python · QGIS {.tags}` for tags. The
+  `{.tags}` suffix is now required even on labelled lines. A dot inside
+  a link or code span stays in the same tag. Use a blockquote for a
+  highlighted project. Leave a blank line before a horizontal rule.
 
 Paragraphs, lists, emphasis, code and HTTP(S), email and phone links work in
 both layouts. Raw HTML and LaTeX appear as text. Inline images show their
@@ -172,9 +184,14 @@ one heading, in order of first appearance, with section text above the entries.
 **Keep a root index to exclude drafts.** The Python reader selects direct
 local Markdown links from [index.md](../examples/okf/index.md) in order,
 counting each target once. It accepts relative and bundle-root paths and
-skips missing files, external links, hidden paths, symlinks, reserved files
+skips external links, hidden paths, symlinks, reserved files
 and untyped notes. Without an index it scans the directory tree and includes
 all recognized documents in sorted path order.
+
+Missing local Markdown files, unknown document types and unsupported
+`x-cv-*` fields produce warnings. To stop before writing a partial CV,
+use `--strict` or `load_cv(path, strict=True)`. This also makes warnings
+from the optional Astrok reader fatal.
 
 ### Optional Astrok reader
 
@@ -190,6 +207,14 @@ the whole folder in memory, including unlisted files. Only selected content
 appears in the CV. In another npm project, install `@astrokjs/okf@0.2.0-beta.1`
 there and call `load_cv("path/to/bundle", reader="astrok")` from that
 directory. Use the default Python reader for a single file.
+
+### GitHub Pages demo
+
+`nix build .#demo` uses Astrok with strict checks and the modern layout.
+The output contains only `index.html` and `cv.pdf` for [the public bundle](../examples/okf).
+The CI workflow checks this build on pushes and pull requests. To publish,
+choose GitHub Actions as the Pages source, then run the CI workflow manually
+on `main`. The workflow uploads only these two files.
 
 ## Python API
 

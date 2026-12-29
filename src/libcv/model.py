@@ -40,6 +40,11 @@ class CV:
     name: str
     header: tuple[str, ...] = ()
     sections: tuple[Section, ...] = ()
+    lang: str = "en"
+
+    def __post_init__(self) -> None:
+        if not re.fullmatch(r"[a-zA-Z]{2,8}(?:-[a-zA-Z0-9]{1,8})*", self.lang):
+            raise ValueError("Use a language tag such as en or fr-CA")
 
 
 @dataclass(frozen=True)
