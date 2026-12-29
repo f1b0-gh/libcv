@@ -12,11 +12,11 @@
   {\fontsize{10}{13}\selectfont\bfseries\color{primary}%
    \letterspacefont\tracked=\font 95\tracked\MakeUppercase{#1}\par
    \nobreak\vskip 5pt\hrule height 1pt}%
-  \nobreak\vskip 3pt\nopagebreak}
+  \nobreak\vskip 6pt\nopagebreak}
+\newcommand{\cventrysep}{\par\Needspace{3\baselineskip}\vspace{10pt}}
 \newcommand{\cvjobtitle}[1]{{\fontsize{12}{15}\selectfont\bfseries\color{primary}#1\par}}
 \newcommand{\cvtopic}[1]{\cventry{#1}{}{}}
 \newcommand{\cventry}[3]{%
-  \par\Needspace{3\baselineskip}\vspace{10pt}%
   \IfBlankTF{#2}{\cvjobtitle{#1}}{%
     \parbox[t]{.66\linewidth}{\raggedright\cvjobtitle{#1}}\hfill
     \parbox[t]{.32\linewidth}{\raggedleft\fontsize{10}{15}\selectfont\color{muted}#2\par}\par}%

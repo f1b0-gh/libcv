@@ -100,10 +100,24 @@ def test_index_is_a_selection_of_local_concepts(tmp_path):
     )
     with pytest.warns(UserWarning) as issues:
         cv = load_cv(index)
-    assert len(issues) == 2
+    assert len(issues) == 3
+    assert any("readme.md: missing type" in str(issue.message) for issue in issues)
     assert cv == CV(
         "No", sections=(Section("Projects", "A report"), Section("Past", "Research"))
     )
+
+
+@pytest.mark.parametrize("job", ["# Analyst", "---\ntpye: Entry\n---\n# Analyst"])
+def test_untyped_document_only_warns_when_selected(tmp_path, job):
+    (tmp_path / "cv.md").write_text("---\ntype: CV\ntitle: Pat\n---\n")
+    (tmp_path / "job.md").write_text(job)
+    assert load_cv(tmp_path, strict=True) == CV("Pat")
+    index = tmp_path / "index.md"
+    index.write_text("- [CV](cv.md)\n- [Job](job.md)")
+    with pytest.warns(UserWarning, match=r"job\.md: missing type"):
+        assert load_cv(index) == CV("Pat")
+    with pytest.raises(ValueError, match=r"job\.md: missing type"):
+        load_cv(tmp_path, strict=True)
 
 
 def test_no_index_uses_sorted_paths_and_ignores_reserved_and_hidden(tmp_path):

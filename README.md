@@ -7,6 +7,8 @@ Write your CV in [one file](examples/cv-fr.md), or keep each job in a
 separate file and [choose which jobs to include](examples/okf/index.md)
 for each application.
 
+[View the Astrok demo](https://f1b0-gh.github.io/libcv/) · [Download the PDF](https://f1b0-gh.github.io/libcv/cv.pdf)
+
 ## Preview a CV
 
 With [uv](https://docs.astral.sh/uv/), Git and a [Markdown CV](#write-your-own-cv)

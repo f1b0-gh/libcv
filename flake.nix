@@ -66,6 +66,23 @@
             mkdir -p "$out"
             libcv ${./examples/okf} --reader astrok --strict --layout modern -o "$out/index.html"
             libcv ${./examples/okf} --reader astrok --strict --layout modern -o "$out/cv.pdf"
+            substituteInPlace "$out/index.html" \
+              --replace-fail '<header>' '<header><a class="download" href="cv.pdf" download>Download PDF</a>' \
+              --replace-fail '</style>' '
+                .download {
+                  float: right;
+                  padding: .5em .8em;
+                  border: 1px solid #c9cdd2;
+                  border-radius: .35em;
+                  color: var(--primary);
+                  font-size: .85rem;
+                  font-weight: 600;
+                  text-decoration: none;
+                }
+                .download:hover, .download:focus-visible { background: var(--accent); }
+                @media (max-width: 24em) { h1 { clear: right; } }
+                @media print { .download { display: none; } }
+              </style>'
           '';
           libcv = pkgs.python3Packages.buildPythonPackage {
             pname = project.name;
